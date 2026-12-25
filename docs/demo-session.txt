@@ -1,0 +1,95 @@
+## inspect
+$ python -m pinproof inspect out/replay/base/lamp.eprj3
+base · 6 器件 · 10 引脚 · 4 网络
+  LED_A  D1.1  R1.2  TP1.1
+  OUT  D1.2  J2.1  TP2.1
+  VIN  J1.1  R1.1
+  GND  J1.2  J2.2
+[exit 0]
+
+## verify
+$ python -m pinproof verify out/replay/base/lamp.eprj3 examples/expected.json
+base · 6 器件 · 10 引脚 · 4 网络
+对照表  10 引脚 · 0 器件核对料号
+PASS  0 处差异 · 退出码 0
+[exit 0]
+
+## reverse
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/reverse/lamp.eprj3
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  reverse · 6 器件 · 10 引脚 · 4 网络
+[复核 · 极性对换] D1.1 (A) ↔ D1.2 (K) 互换了连接，LED_A ↔ OUT
+  D1.1  LED_A @ P1 (160, 60) → OUT @ P1 (200, 60)
+  D1.2  OUT @ P1 (200, 60) → LED_A @ P1 (160, 60)
+REVIEW  1 项待复核 · 0 条提示 · 退出码 1
+[exit 1]
+
+## open
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/open/lamp.eprj3
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  open · 6 器件 · 10 引脚 · 5 网络
+[复核 · 支路断开] OUT 有 1 个引脚变为独立无名节点
+  TP2.1  OUT @ P1 (230, 20) → 无名网 @ P1 (230, 20)
+REVIEW  1 项待复核 · 0 条提示 · 退出码 1
+[exit 1]
+
+## merge
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/merge/lamp.eprj3
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  merge · 6 器件 · 10 引脚 · 3 网络
+[复核 · 网络合并] LED_A、OUT 合入 LED_A
+  D1.1  LED_A @ P1 (160, 60) → LED_A @ P1 (160, 60)
+  D1.2  OUT @ P1 (200, 60) → LED_A @ P1 (200, 60)
+  J2.1  OUT @ P1 (260, 60) → LED_A @ P1 (260, 60)
+  R1.2  LED_A @ P1 (90, 60) → LED_A @ P1 (90, 60)
+  TP1.1  LED_A @ P1 (120, 20) → LED_A @ P1 (120, 20)
+  TP2.1  OUT @ P1 (230, 20) → LED_A @ P1 (230, 20)
+REVIEW  1 项待复核 · 0 条提示 · 退出码 1
+[exit 1]
+
+## mixed
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/mixed/lamp.eprj3 --html out/replay/mixed.html --json out/replay/mixed.json
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  mixed · 6 器件 · 10 引脚 · 5 网络
+[复核 · 极性对换] D1.1 (A) ↔ D1.2 (K) 互换了连接，LED_A ↔ OUT
+  D1.1  LED_A @ P1 (160, 60) → OUT @ P1 (200, 60)
+  D1.2  OUT @ P1 (200, 60) → LED_A @ P1 (160, 60)
+[复核 · 支路断开] OUT 有 1 个引脚变为独立无名节点
+  TP2.1  OUT @ P1 (230, 20) → 无名网 @ P1 (230, 20)
+REVIEW  2 项待复核 · 0 条提示 · 退出码 1
+[exit 1]
+
+## rename
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/rename/lamp.eprj3
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  rename · 6 器件 · 10 引脚 · 4 网络
+[提示 · 网络改名] LED_A → LED_IN
+  D1.1  LED_A @ P1 (160, 60) → LED_IN @ P1 (160, 60)
+  R1.2  LED_A @ P1 (90, 60) → LED_IN @ P1 (90, 60)
+  TP1.1  LED_A @ P1 (120, 20) → LED_IN @ P1 (120, 20)
+PASS  0 项待复核 · 1 条提示 · 退出码 0
+[exit 0]
+
+## strict
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/rename/lamp.eprj3 --strict-names
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  rename · 6 器件 · 10 引脚 · 4 网络
+[复核 · 网络改名] LED_A → LED_IN
+  D1.1  LED_A @ P1 (160, 60) → LED_IN @ P1 (160, 60)
+  R1.2  LED_A @ P1 (90, 60) → LED_IN @ P1 (90, 60)
+  TP1.1  LED_A @ P1 (120, 20) → LED_IN @ P1 (120, 20)
+REVIEW  1 项待复核 · 0 条提示 · 退出码 1
+[exit 1]
+
+## repair
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/repair/lamp.eprj3
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  repair · 6 器件 · 10 引脚 · 4 网络
+PASS  0 项待复核 · 0 条提示 · 退出码 0
+[exit 0]
+
+## unsupported
+$ python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/unsupported/lamp.eprj3
+ERROR  无法判定 · P1.esch2：不支持图元 BUS · 退出码 2
+[exit 2]
+
