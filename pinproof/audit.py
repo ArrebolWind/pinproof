@@ -29,6 +29,19 @@ def _pairs(old, new, i, j):
     """Require stable peers and a unique, reciprocal exchange on one component."""
     overlaps = Counter((i[k], j[k]) for k in i.keys() & j.keys())
     possible = defaultdict(set)
+    old_names = Counter(n.name for n in old.nets)
+    new_names = Counter(n.name for n in new.nets)
+    stable = {old.nets[a].name for a, b in overlaps if old.nets[a].name
+              and old.nets[a].name == new.nets[b].name
+              and old_names[old.nets[a].name] == new_names[new.nets[b].name] == 1}
+    shifts = defaultdict(set)
+    for key in i.keys() & j.keys():
+        first, second = old.nets[i[key]].name, new.nets[j[key]].name
+        if first != second and first in stable and second in stable:
+            shifts[old.pins[key].ref, first, second].add(key)
+    for (ref, first, second), keys in shifts.items():
+        if len(keys) == 1:
+            possible[next(iter(keys))].update(shifts.get((ref, second, first), ()))
     for (a, b), count in overlaps.items():
         before, after = old.nets[a], new.nets[b]
         if len(before.pins) != len(after.pins) or len(before.pins) != count + 1:
