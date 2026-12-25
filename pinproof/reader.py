@@ -1,0 +1,293 @@
+"""Read EasyEDA Pro 4 folder projects. Never launch EDA or edit source files."""
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from decimal import Decimal
+import json
+from pathlib import Path
+
+from .model import Circuit, FormatError, Pin, Point, Sheet, Wire
+
+
+def _invalid(value):
+    raise FormatError(f"不支持非有限数值 {value}")
+
+
+def _object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise FormatError(f"重复 JSON 字段 {key}")
+        result[key] = value
+    return result
+
+
+def decode(text: str):
+    return json.loads(text, parse_float=Decimal, parse_constant=_invalid, object_pairs_hook=_object)
+
+
+def nonempty(value, item):
+    if not isinstance(value, str) or not value.strip() or not value.isprintable():
+        raise FormatError(f"{item} 缺失或包含控制字符")
+    return value
+
+
+def records(lines):
+    """Merge by document, primitive type and ID. Tombstones also compete by ticket."""
+    documents = {}
+    active = None
+    client = ""
+    for index, row in enumerate(lines, 1):
+        row = row.strip()
+        if not row:
+            continue
+        try:
+            # Some 4.x saves omit the last pipe on the final complete record.
+            if "||" not in row:
+                raise FormatError("记录缺少分隔符")
+            left, raw = row.split("||", 1)
+            if not raw.strip():
+                raise FormatError("记录被截断")
+            right = raw.removesuffix("|")
+            header = decode(left)
+            if not isinstance(header, dict):
+                raise FormatError("图元头应为对象")
+            kind = nonempty(header.get("type"), "记录类型")
+            if kind == "DELETE_DOC":
+                raise FormatError("暂不支持整文档删除日志")
+            if kind in {"DOCHEAD", "DOCTYPE"}:
+                body = decode(right)
+                if not isinstance(body, dict):
+                    raise FormatError("文档头缺失")
+                domain = nonempty(body.get("docType"), "文档类型")
+                client = str(body.get("client", ""))
+                if domain in {"SCH_PAGE", "SYMBOL"}:
+                    uuid = nonempty(body.get("uuid"), "文档 uuid")
+                    active = documents.setdefault((domain, uuid), {})
+                else:
+                    active = None
+                continue
+            if active is None:
+                # Footprint artwork, blobs and device metadata have no sheet connectivity.
+                continue
+            eid = nonempty(header.get("id"), "图元 ID")
+            ticket = header.get("ticket")
+            if type(ticket) is not int or ticket < 0:
+                raise FormatError("ticket 须为非负整数")
+            body = None if right.strip() in {"", '""'} else decode(right)
+            if body is not None and not isinstance(body, dict):
+                raise FormatError("图元体应为对象")
+            sequence = (-ticket, client)
+            key = (kind, eid)
+            old = active.get(key)
+            if old and old[0] == sequence and old[1] != body:
+                raise FormatError(f"{kind} 的相同版本具有冲突数据")
+            if old is None or sequence < old[0]:
+                active[key] = sequence, body
+        except (ValueError, TypeError, KeyError) as exc:
+            raise FormatError(f"第 {index} 行：{exc}") from exc
+    return {
+        key: {eid: body for eid, (_, body) in rows.items() if body is not None}
+        for key, rows in documents.items()
+    }
+
+
+@dataclass
+class Document:
+    groups: dict = field(default_factory=lambda: defaultdict(dict))
+    attrs: dict = field(default_factory=lambda: defaultdict(dict))
+
+    @classmethod
+    def parse(cls, rows):
+        result = cls()
+        for (kind, eid), body in rows.items():
+            result.groups[kind][eid] = body
+            if kind == "ATTR":
+                host = body.get("parentId")
+                key = body.get("key")
+                if not isinstance(host, str) or not isinstance(key, str):
+                    raise FormatError("属性缺少 parentId 或 key")
+                target = result.attrs[host]
+                value = body.get("value")
+                if key in target and value != target[key] and key in {
+                    "Symbol", "Pin Name", "Pin Number", "Designator", "NET", "Name",
+                    "Supplier Part", "Manufacturer Part", "Value",
+                }:
+                    raise FormatError(f"{key} 存在多个相互冲突的属性")
+                target[key] = value
+        return result
+
+
+def coord(value):
+    """The sheet reader accepts exact grid values to 0.000001 drawing unit."""
+    if type(value) not in (int, Decimal) or abs(value) > 1_000_000_000:
+        raise FormatError("坐标缺失或越界")
+    if isinstance(value, Decimal) and value.as_tuple().exponent < -6:
+        if value != value.quantize(Decimal(".000001")):
+            raise FormatError("坐标精度超出支持范围")
+    return value
+
+
+def point(sheet, x, y):
+    def numeric(number):
+        return int(number) if number == int(number) else float(number)
+
+    return Point(sheet, numeric(x), numeric(y))
+
+
+def _up(item):
+    if item.get("yAxisDirection", "up") != "up":
+        raise FormatError("仅支持 Y 轴向上的图页与符号")
+
+
+def _place(sheet, comp, pin):
+    _up(comp)
+    _up(pin)
+    angle = comp.get("rotation")
+    mirrored = comp.get("isMirror")
+    if type(angle) not in (int, Decimal) or angle not in (0, 90, 180, 270, 360):
+        raise FormatError("仅接受正交元件角度")
+    if mirrored not in (True, False):
+        raise FormatError("未给出 isMirror")
+    if mirrored and angle in (90, 270):
+        raise FormatError("镜像后再旋转 90° 或 270° 的组合尚未校准")
+    x = coord(pin.get("x"))
+    y = coord(pin.get("y"))
+    if mirrored:
+        x = -x
+    for _ in range(int(angle) // 90):
+        x, y = -y, x
+    return point(sheet, coord(comp.get("x")) + x, coord(comp.get("y")) + y)
+
+
+def components(sheet, page, symbols):
+    pins, flags = [], []
+    for eid, comp in page.groups["COMPONENT"].items():
+        attrs = page.attrs[eid]
+        sym_id = nonempty(attrs.get("Symbol"), "器件 Symbol 属性")
+        if sym_id not in symbols:
+            raise FormatError("图页中找不到器件引用的内嵌符号")
+        symbol = symbols[sym_id]
+        meta = symbol.groups["META"].get("META", {})
+        category = meta.get("docType")
+        if category == 20 and not symbol.groups["PIN"]:
+            continue  # Drawing border.
+        if category not in (2, 18):
+            raise FormatError(f"不支持符号类型 {category}，请复核层次块或端口")
+        partid = nonempty(comp.get("partId"), "器件 partId")
+        if partid not in symbol.groups["PART"]:
+            raise FormatError("器件引用的 PART 在符号中不存在")
+        pads = [(pid, pad) for pid, pad in symbol.groups["PIN"].items()
+                if pad.get("partId") == partid or
+                (not pad.get("partId") and len(symbol.groups["PART"]) == 1)]
+        if not pads or (category == 18 and len(pads) != 1):
+            raise FormatError("符号无可用引脚，或电源标志引脚数不明确")
+        for pid, pad in pads:
+            pos = _place(sheet, comp, pad)
+            if category == 18:
+                flags.append((pos, nonempty(attrs.get("Name"), "电源标志名称")))
+                continue
+            ref = nonempty(attrs.get("Designator"), "位号")
+            if "?" in ref:
+                raise FormatError(f"{ref} 尚未分配唯一位号")
+            pad_attrs = symbol.attrs[pid]
+            number = nonempty(pad_attrs.get("Pin Number"), f"{ref} 脚号")
+            role = pad_attrs.get("Pin Name") or ""
+            part = attrs.get("Supplier Part") or attrs.get("Manufacturer Part") or attrs.get("Value") or ""
+            if not isinstance(role, str) or not isinstance(part, str):
+                raise FormatError(f"{ref} 器件信息无效")
+            pins.append(Pin(ref, number, role, part, pos))
+    return tuple(pins), tuple(flags)
+
+
+def decode_sheet(name, data):
+    ids = [uid for kind, uid in data if kind == "SCH_PAGE"]
+    if len(ids) != 1:
+        raise FormatError("每个文件须恰含一个有效 SCH_PAGE")
+    page = Document.parse(data["SCH_PAGE", ids[0]])
+    graphics = {"META", "CANVAS", "TEXT", "RECT", "POLY", "ARC", "CIRCLE", "ELLIPSE",
+                "TABLE", "OBJ", "BEZIER", "GROUP", "MASK_REGION", "ELE_PLACEHOLDER"}
+    unsupported = set(page.groups) - graphics - {"WIRE", "LINE", "ATTR", "COMPONENT"}
+    if unsupported:
+        raise FormatError("不支持图元 " + ", ".join(sorted(unsupported)))
+    for canvas in page.groups["CANVAS"].values():
+        _up(canvas)
+    symbols = {uid: Document.parse(rows) for (kind, uid), rows in data.items() if kind == "SYMBOL"}
+    pins, flags = components(name, page, symbols)
+    groups = defaultdict(list)
+    for item in page.groups["LINE"].values():
+        _up(item)
+        group = nonempty(item.get("lineGroup"), "线段的 lineGroup")
+        if group not in page.groups["WIRE"]:
+            raise FormatError("线段未引用有效 WIRE")
+        start, end = [point(name, coord(item.get(k + "X")), coord(item.get(k + "Y")))
+                      for k in ("start", "end")]
+        if start == end or (start.x != end.x and start.y != end.y):
+            raise FormatError("暂不支持零长度或非正交导线")
+        groups[group].append((start, end))
+    wires = []
+    for eid in page.groups["WIRE"]:
+        label = page.attrs[eid].get("NET") or ""
+        if not isinstance(label, str) or (label and not label.isprintable()):
+            raise FormatError("网名无效")
+        if not groups[eid]:
+            raise FormatError("存在没有线段的 WIRE")
+        wires.append(Wire(label, tuple(groups[eid])))
+    return ids[0], Sheet(name, pins, tuple(wires), flags)
+
+
+def sheet_file(path: Path):
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            return decode_sheet(path.stem, records(stream))
+    except (ValueError, TypeError, KeyError) as exc:
+        raise FormatError(f"{path.name}：{exc}") from exc
+
+
+def load_project(path, schematic=None):
+    path = Path(path)
+    if path.suffix.lower() == ".esch2":
+        if schematic:
+            raise FormatError("单页输入不能再指定子图")
+        return Circuit(path.stem, (sheet_file(path)[1],), False)
+    if path.suffix.lower() != ".eprj3":
+        raise FormatError("请提供文件夹工程的 .eprj3 清单，或单个 .esch2 图页")
+    doc = decode(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(doc, dict) or doc.get("format") != "folder":
+        raise FormatError("仅支持 folder 工程")
+    try:
+        profile = doc["profile"]
+        choices = [(uid, row["name"]) for uid, row in profile["schematics"].items()
+                   if not schematic or row["name"] == schematic]
+        if len(choices) != 1:
+            raise FormatError("未能选定唯一原理图，请使用 --schematic 指定名称")
+        sid, title = choices[0]
+        wanted = [(uid, row["title"]) for uid, row in profile["sheets"].items()
+                  if row["schematic_uuid"] == sid]
+        if not wanted or len({name for _, name in wanted}) != len(wanted):
+            raise FormatError("原理图为空或存在重名图页")
+        root = path.resolve().parent
+        sheets = []
+        for uid, name in sorted(wanted, key=lambda item: item[1]):
+            for item in [name, title]:
+                nonempty(item, "图纸路径")
+                if item in {".", ".."} or any(c in item for c in ("/", "\\", ":")):
+                    raise FormatError("图纸路径必须为单独的文件或目录名")
+            source = (root / "sch" / title / (name + ".esch2")).resolve()
+            if not source.is_relative_to(root):
+                raise FormatError("图纸位于工程目录外")
+            actual, sheet = sheet_file(source)
+            if actual != uid:
+                raise FormatError(f"{name} 的 uuid 与清单不符")
+            sheets.append(sheet)
+        shared = False
+        if len(sheets) > 1:
+            setting = doc["config"]["settings"]["UNIVERSAL"]["data"]
+            if type(setting.get("netLabelCrossPageConnection")) is not bool:
+                raise FormatError("多图页缺少明确的同名网络跨页选项")
+            shared = setting["netLabelCrossPageConnection"]
+            if not shared and any(s.flags for s in sheets):
+                raise FormatError("暂不支持跨页关闭时带全局电源标志的多页工程")
+        return Circuit(nonempty(doc.get("name"), "工程名"), tuple(sheets), shared)
+    except (KeyError, AttributeError, TypeError) as exc:
+        raise FormatError(f"工程清单结构不完整：{exc}") from exc
