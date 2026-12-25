@@ -103,3 +103,18 @@ class CLITests(unittest.TestCase):
         data = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(len(data["nets"]), 4)
         self.assertEqual(data["pins"]["D1.1"]["role"], "A")
+
+    def test_independent_reference(self):
+        table = Path(__file__).resolve().parents[1] / "examples" / "expected.json"
+        self.assertEqual(self.cmd("verify", self.source("base"), table)[0], 0)
+        code, text, _ = self.cmd("verify", self.source("reverse"), table)
+        self.assertEqual(code, 1)
+        self.assertIn("2 处差异", text)
+        tmp = self.root / "table.json"
+        data = json.loads(table.read_text(encoding="utf-8"))
+        data["rows"][0]["lcsc"] = "C123"
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.cmd("verify", self.source("base"), tmp)[0], 1)
+        data["rows"].append(data["rows"][0])
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.cmd("verify", self.source("base"), tmp)[0], 2)

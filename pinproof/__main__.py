@@ -10,15 +10,19 @@ from .audit import audit, report, snapshot, TITLES
 from .connect import connect
 from .model import FormatError
 from .reader import load_project
+from .reference import load_reference, verify
 
 
 def arguments(args):
     parser = argparse.ArgumentParser(prog="pinproof", description="嘉立创 EDA 文件夹工程改版复核")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name, help_ in [("inspect", "读取原理图连接"), ("compare", "复核改版前后的引脚分组")]:
+    for name, help_ in [("inspect", "读取原理图连接"), ("compare", "复核改版前后的引脚分组"),
+                        ("verify", "与独立整理的逐脚网名表核对")]:
         command = commands.add_parser(name, help=help_)
         command.add_argument("source", type=Path, help="文件夹工程 .eprj3 或单页 .esch2")
+        if name == "verify":
+            command.add_argument("reference", type=Path, help="归一化对照表 JSON")
         if name == "compare":
             command.add_argument("candidate", type=Path, help="待核对版本")
             command.add_argument("--strict-names", action="store_true", help="普通改名也阻断")
@@ -62,6 +66,13 @@ def main(argv=None):
             for n in old.nets:
                 lines.append(f"  {n.name or '无名网'}  {'  '.join(n.pins)}")
             status = 0
+        elif args.action == "verify":
+            data = verify(old, load_reference(args.reference))
+            status = int(data["status"] == "review")
+            lines.append(summary(old))
+            lines.append(f"对照表  {data['expected_pins']} 引脚 · {data['parts']} 器件核对料号")
+            lines.extend(data["differences"])
+            lines.append(f"{'REVIEW' if status else 'PASS'}  {len(data['differences'])} 处差异 · 退出码 {status}")
         else:
             new = connect(load_project(args.candidate, args.schematic))
             findings = audit(old, new, strict_names=args.strict_names)
