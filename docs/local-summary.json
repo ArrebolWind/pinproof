@@ -1,0 +1,55 @@
+{
+  "reference": {
+    "schema": "pinproof/reference/1",
+    "status": "pass",
+    "pins": 16,
+    "expected_pins": 16,
+    "nets": 6,
+    "parts": 8,
+    "differences": []
+  },
+  "unchanged_files": 5,
+  "in_memory_cases": [
+    {
+      "case": "D1 +180",
+      "actual": [
+        "polarity"
+      ],
+      "block": true
+    },
+    {
+      "case": "TP1 y+5",
+      "actual": [
+        "open"
+      ],
+      "block": true
+    },
+    {
+      "case": "SIG -> BASE",
+      "actual": [
+        "merge"
+      ],
+      "block": true
+    },
+    {
+      "case": "SIG -> GPIO_IN",
+      "actual": [
+        "renamed"
+      ],
+      "block": false
+    },
+    {
+      "case": "D1 +180 and TP1 y+5",
+      "actual": [
+        "polarity",
+        "open"
+      ],
+      "block": true
+    },
+    {
+      "case": "D1 +360",
+      "actual": [],
+      "block": false
+    }
+  ]
+}
