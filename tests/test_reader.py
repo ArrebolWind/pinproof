@@ -29,7 +29,10 @@ class ReaderTests(unittest.TestCase):
             self.project(v1, v2)
 
     def test_truncated_or_ambiguous(self):
+        with self.assertRaises(FormatError):
+            records(['{"type":"WIRE","id":"a","ticket":1}||{}|'])
         for row in ["oops", '{"type":"LINE","id":"a","ticket":1}||',
+                    '{"type":"LINE","id":"a","ticket":1}||null|',
                     '{"type":"LINE","id":"a","ticket":1}||{"x":',
                     '{"type":"DELETE_DOC"}||{}|', '{"type":"LINE","id":"a"}||{}|',
                     '{"type":"LINE","id":"a","ticket":1}||{"x":0,"x":1}|']:

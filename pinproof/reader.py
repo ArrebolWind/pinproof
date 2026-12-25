@@ -36,6 +36,7 @@ def records(lines):
     """Merge by document, primitive type and ID. Tombstones also compete by ticket."""
     documents = {}
     active = None
+    seen_header = False
     client = ""
     for index, row in enumerate(lines, 1):
         row = row.strip()
@@ -56,6 +57,7 @@ def records(lines):
             if kind == "DELETE_DOC":
                 raise FormatError("暂不支持整文档删除日志")
             if kind in {"DOCHEAD", "DOCTYPE"}:
+                seen_header = True
                 body = decode(right)
                 if not isinstance(body, dict):
                     raise FormatError("文档头缺失")
@@ -67,6 +69,8 @@ def records(lines):
                 else:
                     active = None
                 continue
+            if not seen_header:
+                raise FormatError("首条记录缺少文档头")
             if active is None:
                 # Footprint artwork, blobs and device metadata have no sheet connectivity.
                 continue
@@ -74,8 +78,9 @@ def records(lines):
             ticket = header.get("ticket")
             if type(ticket) is not int or ticket < 0:
                 raise FormatError("ticket 须为非负整数")
-            body = None if right.strip() in {"", '""'} else decode(right)
-            if body is not None and not isinstance(body, dict):
+            deleted = right.strip() in {"", '""'}
+            body = None if deleted else decode(right)
+            if not deleted and not isinstance(body, dict):
                 raise FormatError("图元体应为对象")
             sequence = (-ticket, client)
             key = (kind, eid)
@@ -120,7 +125,7 @@ class Document:
 
 def coord(value):
     """The sheet reader accepts exact grid values to 0.000001 drawing unit."""
-    if type(value) not in (int, Decimal) or abs(value) > 1_000_000_000:
+    if type(value) not in (int, Decimal) or not -1_000_000_000 <= value <= 1_000_000_000:
         raise FormatError("坐标缺失或越界")
     if isinstance(value, Decimal) and value.as_tuple().exponent < -6:
         if value != value.quantize(Decimal(".000001")):
@@ -265,6 +270,8 @@ def load_project(path, schematic=None):
         sid, title = choices[0]
         wanted = [(uid, row["title"]) for uid, row in profile["sheets"].items()
                   if row["schematic_uuid"] == sid]
+        for _, name in wanted:
+            nonempty(name, "图页名")
         if not wanted or len({name for _, name in wanted}) != len(wanted):
             raise FormatError("原理图为空或存在重名图页")
         root = path.resolve().parent
