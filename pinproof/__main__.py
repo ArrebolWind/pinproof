@@ -1,0 +1,98 @@
+"""CLI exit codes: 0 acceptable, 1 review needed, 2 unsupported or invalid."""
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from . import __version__
+from .audit import audit, report, snapshot, TITLES
+from .connect import connect
+from .model import FormatError
+from .reader import load_project
+
+
+def arguments(args):
+    parser = argparse.ArgumentParser(prog="pinproof", description="嘉立创 EDA 文件夹工程改版复核")
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for name, help_ in [("inspect", "读取原理图连接"), ("compare", "复核改版前后的引脚分组")]:
+        command = commands.add_parser(name, help=help_)
+        command.add_argument("source", type=Path, help="文件夹工程 .eprj3 或单页 .esch2")
+        if name == "compare":
+            command.add_argument("candidate", type=Path, help="待核对版本")
+            command.add_argument("--strict-names", action="store_true", help="普通改名也阻断")
+            command.add_argument("--html", type=Path, help="另存离线报告 (.html)")
+        command.add_argument("--schematic", help="多原理图工程中指定一份原理图的名称")
+        command.add_argument("--json", type=Path, help="另存结构化结果 (.json)")
+    return parser.parse_args(args)
+
+
+def write_new(files):
+    for path, suffix, _ in files:
+        if path.suffix.lower() != suffix or not path.parent.is_dir():
+            raise FormatError(f"请指定已有目录下的新 {suffix} 文件")
+        if path.exists() or path.is_symlink():
+            raise FormatError(f"输出已存在，请换文件名：{path.name}")
+    for path, _, content in files:
+        with path.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+
+
+def summary(nl):
+    refs = len({p.ref for p in nl.pins.values()})
+    return f"{nl.circuit.name} · {refs} 器件 · {len(nl.pins)} 引脚 · {len(nl.nets)} 网络"
+
+
+def location(nl, key, index):
+    if key not in nl.pins:
+        return "无"
+    p = nl.pins[key].at
+    return f"{index[key].name or '无名网'} @ {p.sheet} ({p.x}, {p.y})"
+
+
+def main(argv=None):
+    args = arguments(argv)
+    try:
+        old = connect(load_project(args.source, args.schematic))
+        outputs, lines = [], []
+        if args.action == "inspect":
+            data = snapshot(old)
+            lines.append(summary(old))
+            for n in old.nets:
+                lines.append(f"  {n.name or '无名网'}  {'  '.join(n.pins)}")
+            status = 0
+        else:
+            new = connect(load_project(args.candidate, args.schematic))
+            findings = audit(old, new, strict_names=args.strict_names)
+            data = report(old, new, findings, args.strict_names)
+            if args.html:
+                from .render import html_report
+                outputs.append((args.html, ".html", html_report(old, new, findings, args.strict_names)))
+            blocking = sum(f.blocking for f in findings)
+            status = int(blocking > 0)
+            lines.extend([f"基准  {summary(old)}", f"改版  {summary(new)}"])
+            left, right = old.by_pin(), new.by_pin()
+            for f in findings:
+                lines.append(f"[{'复核' if f.blocking else '提示'} · {TITLES[f.code]}] {f.message}")
+                for key in f.pins[:6]:
+                    lines.append(f"  {key}  {location(old, key, left)} → {location(new, key, right)}")
+                if len(f.pins) > 6:
+                    lines.append(f"  另有 {len(f.pins) - 6} 个引脚，完整列表见 --json 或 --html")
+            lines.append(f"{'REVIEW' if status else 'PASS'}  {blocking} 项待复核 · "
+                         f"{len(findings) - blocking} 条提示 · 退出码 {status}")
+        if args.json:
+            outputs.append((args.json, ".json", json.dumps(data, ensure_ascii=False, indent=2) + "\n"))
+        write_new(outputs)
+        print("\n".join(lines))
+        return status
+    except (OSError, ValueError, RecursionError) as exc:
+        print(f"ERROR  无法判定 · {exc} · 退出码 2", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    raise SystemExit(main())

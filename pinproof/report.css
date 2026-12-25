@@ -1,0 +1,70 @@
+*{box-sizing:border-box}
+:root{font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:#163449;background:#f1f4f7;font-size:15px;line-height:1.55;--line:#d5dfe6;--mint:#006b68;--rust:#ac381e;--gray:#53697a}
+body{margin:0}
+main{max-width:1200px;margin:auto;padding:0 32px 36px}
+header,header b,.section-title,.overview,dl,h3,.versions,footer{display:flex;align-items:center}
+header{gap:18px;padding:28px 0 22px}
+header b{font:750 22px/1 system-ui,sans-serif;letter-spacing:-1px;gap:10px}
+header span{font-weight:500;color:var(--gray);border-left:1px solid #b9c8d4;padding-left:18px}
+.overview{background:#10354b;color:white;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:24px 32px 26px;border-radius:16px}
+.overview>div{min-width:0}
+.eyebrow{font-size:13px;color:#c1d6e3;letter-spacing:.09em}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.5vw,40px);letter-spacing:-.04em;line-height:1.5;color:#ffbb96}
+.pass h1{color:#7dedce}
+em{font-style:normal;font-size:15px;letter-spacing:0;color:#dce9f1;margin-left:16px}
+code,.num,td,dd,tbody th{font-family:"Cascadia Mono",Consolas,ui-monospace,"Microsoft YaHei",monospace}
+.versions{gap:12px;flex-wrap:wrap;margin-top:8px;color:#e1f1f7;overflow-wrap:anywhere}
+dl{margin:0;gap:clamp(15px,3vw,42px);flex-wrap:wrap}
+dt{font-size:13px;color:#c1d6e3}
+dd{margin:4px 0 0;font-size:24px;font-weight:600}
+dd span,.versions span{color:#9ab6c7;font-size:16px;padding:0 7px}
+.section-title,footer{justify-content:space-between;gap:8px;flex-wrap:wrap}
+.section-title{margin:25px 0 12px}
+h2{font-size:19px}
+.section-title span,footer,small,.limit{font-size:13px;color:var(--gray)}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article,details,.clear{background:white;border:1px solid var(--line);border-radius:12px;min-width:0}
+article{padding:0 12px 12px}
+article svg{display:block;width:100%;height:auto}
+h3{padding:15px 6px 11px;gap:10px;font-size:15px;overflow-wrap:anywhere}
+h3 span{color:var(--mint);flex-shrink:0;font-size:13px}
+.after h3 span{color:var(--rust)}
+h3 small{margin-left:auto;font-weight:500}
+details{margin-bottom:12px}
+summary{display:grid;grid-template-columns:32px minmax(85px,auto) 1fr 18px;align-items:center;gap:12px;padding:15px 20px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";justify-self:end;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+details[open] summary:after{transform:rotate(225deg)}
+summary:focus-visible{outline:3px solid #007ea2;outline-offset:3px;border-radius:8px}
+summary strong{color:var(--rust)}
+summary span,.versions code{overflow-wrap:anywhere}
+summary .num{color:var(--gray)}
+.notice strong{color:var(--mint)}
+.all summary{grid-template-columns:auto 1fr 18px}
+.all summary strong{color:inherit}
+.all summary span{color:var(--gray);font-size:13px}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
+td,th{padding:11px 20px;border-top:1px solid #e5ebf0;overflow-wrap:anywhere;font-size:14px;vertical-align:middle}
+thead th{background:#f6f8fa;font-family:inherit;font-size:13px;color:var(--gray)}
+th:first-child{width:20%}
+td i,th i{font-weight:400;color:var(--gray);font-size:12px;font-style:normal;margin-left:10px}
+td small{display:block;font-size:12px;margin-top:2px}
+.block td:last-child strong,.affected th{color:var(--rust)}
+.clear{padding:17px 20px;margin-bottom:12px;color:var(--mint)}
+footer{margin-top:25px;border-top:1px solid var(--line);padding:16px 2px;font-size:12px}
+@media(max-width:770px){
+main{padding:0 14px 20px}.overview{padding:18px;gap:18px}header{padding:20px 0}
+.maps{grid-template-columns:1fr;gap:10px}dl{width:100%;justify-content:space-between}dd{font-size:19px}
+summary{grid-template-columns:25px 1fr 16px;gap:5px 8px;padding:14px}
+summary span:not(.num){grid-row:2;grid-column:1/-1;font-size:13px}
+summary:after,.all summary:after{grid-column:3;grid-row:1}
+td,th{font-size:12px;padding:9px 7px}td i,th i{display:block;margin-left:0;font-size:11px}
+td small{font-size:11px}thead th{font-size:12px}
+}
+@media print{
+:root{background:white;font-size:10pt}main{padding:0}details,.overview,.maps{break-inside:avoid}
+.overview{background:white;border:1px solid #ccc;padding:12px}.overview *{color:#10354b!important}
+summary:after{display:none}header{padding:4px 0 10px}details:not([open]){display:none}
+}

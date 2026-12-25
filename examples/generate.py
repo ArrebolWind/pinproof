@@ -82,7 +82,7 @@ def fixture(case):
     wire("VIN", "rail", (10, 60, 50, 60))
     wire("LED_IN" if case == "rename" else "LED_A", "anode", (90, 60, 160, 60), (120, 20, 120, 60))
     wire("LED_A" if case == "merge" else "OUT", "out", (200, 60, 260, 60),
-         (230, 24 if case in {"open", "mixed"} else 20, 230, 60))
+         (230, 32 if case in {"open", "mixed"} else 20, 230, 60))
     wire("GND", "return", (10, -20, 260, -20))
     if case == "unsupported":
         write("BUS", "bus1", {})
