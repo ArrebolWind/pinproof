@@ -193,10 +193,11 @@ def components(sheet, page, symbols):
             pad_attrs = symbol.attrs[pid]
             number = nonempty(pad_attrs.get("Pin Number"), f"{ref} 脚号")
             role = pad_attrs.get("Pin Name") or ""
-            part = attrs.get("Supplier Part") or attrs.get("Manufacturer Part") or attrs.get("Value") or ""
-            if not isinstance(role, str) or not isinstance(part, str):
+            part = attrs.get("Supplier Part") or attrs.get("Manufacturer Part") or ""
+            value = attrs.get("Value") or ""
+            if not all(isinstance(item, str) for item in (role, part, value)):
                 raise FormatError(f"{ref} 器件信息无效")
-            pins.append(Pin(ref, number, role, part, pos))
+            pins.append(Pin(ref, number, role, part, pos, value))
     return tuple(pins), tuple(flags)
 
 

@@ -21,6 +21,7 @@ class Pin:
     role: str
     part: str
     at: Point
+    value: str = ""
 
     @property
     def key(self):
