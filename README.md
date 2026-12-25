@@ -2,6 +2,10 @@
 
 #嘉立创EDA AI生态热身赛
 
+> **预研原型 · 2026 年 12 月 25 日**
+>
+> 当前版本可离线对照两张图的连接关系。演示和验收记录均来自立项前的预研。按[活动流程](https://oshwhub.com/article/article_lmhssouw)，本项目拟在立项通过后开发改版意图核验功能。届时会用设计者提供的改动清单区分预期修改、遗漏和意外改动。当前版本尚未实现这项功能。
+
 把图中的 LED 符号旋转 180°，两个脚依然接着导线，**四个网络还是四个网络**。真正需要确认的是 D1.1 阳极是否仍然连着 R1.2。
 
 PinProof 给原理图设计者和代码评审者做这件事。传入两个嘉立创 EDA 专业版文件夹工程，工具从图页的符号引脚、导线和标签重建连接，列出改版前后的同网引脚和图页坐标。整条流程离线执行，不启动编辑器、不上传设计文件、不改写原理图。
@@ -100,6 +104,6 @@ python -m pinproof verify new/Board.eprj3 my-pin-table.json
 
 [验收记录](docs/acceptance.md) 分别列出真实工程核对、程序化样例、随机测试的证据与限制。公开样例是自行编写的最小格式数据，省略符号绘图、封装和资源，适用于命令行复现，不能直接用于编辑器打样。演示为命令实录与实际导线图回放，无音频。
 
-本项目用于工具生态赛道，开发和技术文稿由 Codex 辅助完成。工具本身不接入大模型，不使用付费服务。代码采用 [MIT 许可](LICENSE)，由本项目独立实现，运行时与自动化测试不含第三方代码依赖。
+本项目拟参加工具生态赛道。预研原型的代码、测试、演示和技术文稿由 Codex 在项目作者授权下生成并运行。工具本身不接入大模型，不使用付费服务。代码采用 [MIT 许可](LICENSE)，运行时与自动化测试仅使用 Python 标准库。
 
 格式依据 [官方文件夹工程说明](https://github.com/easyeda/easyeda-eprj3-format)、[日志格式说明](https://github.com/easyeda/easyeda-client-cli/blob/main/easyeda-format.md) 和 [原理图图元说明](https://github.com/easyeda/easyeda-format-skill/blob/main/skill_en/documents/SCH_PAGE.md)。本工具独立开发，与嘉立创官方无隶属关系。
