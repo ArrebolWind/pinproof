@@ -32,6 +32,14 @@ def nonempty(value, item):
     return value
 
 
+def _text(attrs, key):
+    """Missing optional attributes have no text. A present non-string is ambiguous."""
+    value = attrs.get(key, "")
+    if not isinstance(value, str):
+        raise FormatError(f"{key} 属性值须为字符串")
+    return value
+
+
 def records(lines):
     """Merge by document, primitive type and ID. Tombstones also compete by ticket."""
     documents = {}
@@ -112,11 +120,15 @@ class Document:
                 key = body.get("key")
                 if not isinstance(host, str) or not isinstance(key, str):
                     raise FormatError("属性缺少 parentId 或 key")
+                # Older embedded symbols use uppercase keys on PIN hosts.
+                # Normalize before conflict checks, never on a component or wire.
+                if ("PIN", host) in rows:
+                    key = {"NUMBER": "Pin Number", "NAME": "Pin Name"}.get(key, key)
                 target = result.attrs[host]
                 value = body.get("value")
                 if key in target and value != target[key] and key in {
                     "Symbol", "Pin Name", "Pin Number", "Designator", "NET", "Name",
-                    "Supplier Part", "Manufacturer Part", "Value",
+                    "Supplier Part", "Manufacturer Part", "Value", "Global Net Name", "Reuse Block",
                 }:
                     raise FormatError(f"{key} 存在多个相互冲突的属性")
                 target[key] = value
@@ -152,8 +164,8 @@ def _place(sheet, comp, pin):
     mirrored = comp.get("isMirror")
     if type(angle) not in (int, Decimal) or angle not in (0, 90, 180, 270, 360):
         raise FormatError("仅接受正交元件角度")
-    if mirrored not in (True, False):
-        raise FormatError("未给出 isMirror")
+    if type(mirrored) is not bool:
+        raise FormatError("isMirror 须为布尔值")
     if mirrored and angle in (90, 270):
         raise FormatError("镜像后再旋转 90° 或 270° 的组合尚未校准")
     x = coord(pin.get("x"))
@@ -165,7 +177,7 @@ def _place(sheet, comp, pin):
     return point(sheet, coord(comp.get("x")) + x, coord(comp.get("y")) + y)
 
 
-def components(sheet, page, symbols):
+def components(sheet, page, symbols, *, local_ports=True):
     pins, flags = [], []
     for eid, comp in page.groups["COMPONENT"].items():
         attrs = page.attrs[eid]
@@ -175,10 +187,20 @@ def components(sheet, page, symbols):
         symbol = symbols[sym_id]
         meta = symbol.groups["META"].get("META", {})
         category = meta.get("docType")
+        if type(category) is not int:
+            raise FormatError("符号类型须为整数")
         if category == 20 and not symbol.groups["PIN"]:
             continue  # Drawing border.
-        if category not in (2, 18):
+        if category not in (2, 18, 19):
             raise FormatError(f"不支持符号类型 {category}，请复核层次块或端口")
+        if category == 19:
+            # NETPORT can act as a sheet label or expose a block pin. A port
+            # name alone is not sufficient to infer any hierarchical links.
+            if (not local_ports or attrs.get("Reuse Block") not in (None, "")
+                    or attrs.get("Designator") not in (None, "")):
+                raise FormatError("网络端口仅支持单页内连接，无法判定跨页或层次图作用域")
+            if len(symbol.groups["PART"]) != 1 or len(symbol.groups["PIN"]) != 1:
+                raise FormatError("网络端口须为单部件且仅有一个引脚")
         partid = nonempty(comp.get("partId"), "器件 partId")
         if partid not in symbol.groups["PART"]:
             raise FormatError("器件引用的 PART 在符号中不存在")
@@ -189,24 +211,27 @@ def components(sheet, page, symbols):
             raise FormatError("符号无可用引脚，或电源标志引脚数不明确")
         for pid, pad in pads:
             pos = _place(sheet, comp, pad)
-            if category == 18:
-                flags.append((pos, nonempty(attrs.get("Name"), "电源标志名称")))
+            if category in (18, 19):
+                label = nonempty(attrs.get("Name"), "电源标志名称" if category == 18 else "网络端口名称")
+                if any(_text(attrs, k) not in ("", label) for k in ("NET", "Global Net Name")):
+                    raise FormatError(f"网络标识或端口 {label} 的网名与名称不一致")
+                flags.append((pos, label))
                 continue
             ref = nonempty(attrs.get("Designator"), "位号")
             if "?" in ref:
                 raise FormatError(f"{ref} 尚未分配唯一位号")
             pad_attrs = symbol.attrs[pid]
             number = nonempty(pad_attrs.get("Pin Number"), f"{ref} 脚号")
-            role = pad_attrs.get("Pin Name") or ""
-            part = attrs.get("Supplier Part") or attrs.get("Manufacturer Part") or ""
-            value = attrs.get("Value") or ""
-            if not all(isinstance(item, str) for item in (role, part, value)):
-                raise FormatError(f"{ref} 器件信息无效")
+            role = _text(pad_attrs, "Pin Name")
+            supplier = _text(attrs, "Supplier Part")
+            manufacturer = _text(attrs, "Manufacturer Part")
+            part = supplier or manufacturer
+            value = _text(attrs, "Value")
             pins.append(Pin(ref, number, role, part, pos, value))
     return tuple(pins), tuple(flags)
 
 
-def decode_sheet(name, data):
+def decode_sheet(name, data, *, local_ports=True):
     ids = [uid for kind, uid in data if kind == "SCH_PAGE"]
     if len(ids) != 1:
         raise FormatError("每个文件须恰含一个有效 SCH_PAGE")
@@ -219,7 +244,7 @@ def decode_sheet(name, data):
     for canvas in page.groups["CANVAS"].values():
         _up(canvas)
     symbols = {uid: Document.parse(rows) for (kind, uid), rows in data.items() if kind == "SYMBOL"}
-    pins, flags = components(name, page, symbols)
+    pins, flags = components(name, page, symbols, local_ports=local_ports)
     groups = defaultdict(list)
     for item in page.groups["LINE"].values():
         _up(item)
@@ -233,19 +258,21 @@ def decode_sheet(name, data):
         groups[group].append((start, end))
     wires = []
     for eid in page.groups["WIRE"]:
-        label = page.attrs[eid].get("NET") or ""
-        if not isinstance(label, str) or (label and not label.isprintable()):
+        label = _text(page.attrs[eid], "NET")
+        if label and (not label.strip() or not label.isprintable()):
             raise FormatError("网名无效")
+        if _text(page.attrs[eid], "Global Net Name") not in ("", label):
+            raise FormatError("导线的局部与全局网名不一致，无法判定层次图连接")
         if not groups[eid]:
             raise FormatError("存在没有线段的 WIRE")
         wires.append(Wire(label, tuple(groups[eid])))
     return ids[0], Sheet(name, pins, tuple(wires), flags)
 
 
-def sheet_file(path: Path):
+def sheet_file(path: Path, *, local_ports=True):
     try:
         with path.open(encoding="utf-8-sig") as stream:
-            return decode_sheet(path.stem, records(stream))
+            return decode_sheet(path.stem, records(stream), local_ports=local_ports)
     except (ValueError, TypeError, KeyError) as exc:
         raise FormatError(f"{path.name}：{exc}") from exc
 
@@ -276,6 +303,7 @@ def load_project(path, schematic=None):
             raise FormatError("原理图为空或存在重名图页")
         root = path.resolve().parent
         sheets = []
+        local_ports = len(wanted) == 1 and not doc.get("cbb_project") and not profile.get("blockSymbols")
         for uid, name in sorted(wanted, key=lambda item: item[1]):
             for item in [name, title]:
                 nonempty(item, "图纸路径")
@@ -284,7 +312,7 @@ def load_project(path, schematic=None):
             source = (root / "sch" / title / (name + ".esch2")).resolve()
             if not source.is_relative_to(root):
                 raise FormatError("图纸位于工程目录外")
-            actual, sheet = sheet_file(source)
+            actual, sheet = sheet_file(source, local_ports=local_ports)
             if actual != uid:
                 raise FormatError(f"{name} 的 uuid 与清单不符")
             sheets.append(sheet)
