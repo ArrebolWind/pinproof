@@ -1,6 +1,7 @@
 """Self-contained local inspection report. No embedded JS or network requests."""
 
 from html import escape
+import json
 from pathlib import Path
 
 from .audit import TITLES
@@ -103,13 +104,68 @@ def evidence(nl, idx, key):
             f'({at.x}, {at.y})</i><small>{e(text or "无其他同网引脚")}</small></td>')
 
 
-def html_report(old, new, findings, strict_names=False):
+INTENT_GROUPS = (
+    ("missing", "漏改", "目标值"),
+    ("unexpected", "意外改动", "实际值"),
+    ("expected", "预期改动", "已实现的目标值"),
+)
+FIELD_LABELS = {
+    "net": "网名", "part": "料号", "value": "元件值", "role": "脚名",
+    "peers": "同网引脚", "pin": "引脚", "presence": "引脚增删", "topology": "连接分组",
+}
+
+
+def intent_value(field, value):
+    if value is None:
+        return '<span class="absent">无此脚</span>'
+    if not value:
+        return "无名网" if field in ("net", "presence") else "空值"
+    if field == "topology":
+        members = json.loads(value)
+        return " · ".join(e(key) for key in members) or "无同组引脚"
+    return e(value)
+
+
+def intent_tables(intent):
+    """Keep the planned target distinct from what actually changed."""
+    for group, title, destination in INTENT_GROUPS:
+        items = intent[group]
+        if not items:
+            continue
+        yield (f'<section class="changes {group}" id="intent-{group}" aria-labelledby="title-{group}">'
+               f'<h2 id="title-{group}">{title} <span>{len(items)}</span></h2>'
+               f'<table aria-labelledby="title-{group}"><thead><tr><th scope="col">引脚与字段</th>'
+               f'<th scope="col">原值</th><th scope="col">{destination}</th></tr></thead><tbody>')
+        for item in items:
+            field = item["field"]
+            yield (f'<tr><th scope="row"><code>{e(item["pin"])}</code>'
+                   f'<small>{e(FIELD_LABELS.get(field, field))}</small></th>'
+                   f'<td>{intent_value(field, item["from"])}</td>'
+                   f'<td>{intent_value(field, item["to"])}</td></tr>')
+        yield '</tbody></table></section>'
+
+
+def html_report(old, new, findings, strict_names=False, intent=None):
     css = Path(__file__).with_name("report.css").read_text(encoding="utf8")
-    n = sum(f.blocking for f in findings)
+    focus = {key for f in findings for key in f.pins}
+    if intent is None:
+        n = sum(f.blocking for f in findings)
+        heading = "连接复核结果"
+        note = f"{len(findings)-n} 条提示"
+        legend = "彩色点标出复核项与提示涉及的引脚"
+    else:
+        n = len(intent["missing"]) + len(intent["unexpected"])
+        heading = "改动清单核对"
+        counts = []
+        for group, title, _ in INTENT_GROUPS:
+            items = intent[group]
+            focus.update(item["pin"] for item in items)
+            count = f"{title} {len(items)}"
+            counts.append(f'<a href="#intent-{group}">{count}</a>' if items else count)
+        note = " · ".join(counts)
+        legend = "彩色点标出清单和实际变化涉及的引脚"
     status = "review" if n else "pass"
     label = f"{n} 项待复核" if n else "核对通过"
-    note = f"{len(findings)-n} 条提示"
-    focus = {key for f in findings for key in f.pins}
     doc = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width,initial-scale=1">',
            '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; '
@@ -121,15 +177,18 @@ def html_report(old, new, findings, strict_names=False):
            '<path d="M7 9h10l6 6v6H12l-5-5z" fill="none" stroke="#71eadb" stroke-width="2"/>'
            '<circle cx="7" cy="9" r="3" fill="white"/><circle cx="23" cy="21" r="3" fill="white"/>'
            '</svg>PinProof</b><span>原理图改版复核</span></header>',
-           '<section class="overview"><div><div class="eyebrow">连接复核结果</div>',
+           f'<section class="overview"><div><div class="eyebrow">{heading}</div>',
            f'<h1>{label}<em>{note}</em></h1><div class="versions"><code>{e(old.circuit.name)}</code>'
            f'<span>→</span><code>{e(new.circuit.name)}</code></div></div><dl>']
     for name, a, b in [("器件", len({p.ref for p in old.pins.values()}),
                          len({p.ref for p in new.pins.values()})),
                         ("引脚", len(old.pins), len(new.pins)), ("网络", len(old.nets), len(new.nets))]:
         doc.append(f'<div><dt>{name}</dt><dd>{a}<span>→</span>{b}</dd></div>')
-    doc.append('</dl></section><div class="section-title"><h2>导线与引脚</h2>'
-               '<span>彩色点标出复核项与提示涉及的引脚</span></div><section class="maps">')
+    doc.append('</dl></section>')
+    if intent is not None:
+        doc.extend(intent_tables(intent))
+    doc.append('<div class="section-title"><h2>导线与引脚</h2>'
+               f'<span>{legend}</span></div><section class="maps">')
     for image, side, caption in [(old, "before", "基准"), (new, "after", "改版")]:
         doc.append(f'<article class="{side}">')
         sheets = [s for s in image.circuit.sheets if any(p.key in focus for p in s.pins)]
@@ -141,13 +200,17 @@ def html_report(old, new, findings, strict_names=False):
         if len(sheets) > 4:
             doc.append(f'<small>另有 {len(sheets)-4} 张图页，见下方逐脚记录。</small>')
         doc.append('</article>')
-    doc.append('</section><div class="section-title"><h2>变更明细</h2>'
-               f'<span>{"严格核对网名" if strict_names else "普通改名仅提示"}</span></div>')
+    doc.append('</section>')
+    if intent is None:
+        doc.append('<div class="section-title"><h2>变更明细</h2>'
+                   f'<span>{"严格核对网名" if strict_names else "普通改名仅提示"}</span></div>')
+        if not findings:
+            doc.append('<p class="clear">引脚分组、网名及已读取的料号和脚名一致。</p>')
+    elif findings:
+        doc.append('<div class="section-title"><h2>连接与器件变化</h2></div>')
     left, right = old.by_pin(), new.by_pin()
-    if not findings:
-        doc.append('<p class="clear">引脚分组、网名及已读取的料号和脚名一致。</p>')
     for i, finding in enumerate(findings):
-        style = "block" if finding.blocking else "notice"
+        style = "fact" if intent is not None else ("block" if finding.blocking else "notice")
         doc.append(f'<details class="{style}"{" open" if i < 3 else ""}><summary>'
                    f'<span class="num">{i+1:02d}</span><strong>{TITLES[finding.code]}</strong>'
                    f'<span>{e(finding.message)}</span></summary><div class="table-wrap">'
@@ -169,8 +232,9 @@ def html_report(old, new, findings, strict_names=False):
         marker = ' class="affected"' if key in focus else ""
         doc.append(f'<tr{marker}><th scope="row">{e(key)}</th><td>{e(net_name(left.get(key)))}</td>'
                    f'<td>{e(net_name(right.get(key)))}</td><td>{e(pos)}</td></tr>')
+    scope = "仅核对连接变化" if intent is None else "核对结果仅反映实际改动与清单是否一致"
     doc.append('</tbody></table></div></details><footer><span>坐标沿用图页单位，每单位 10 mil。'
                '示意图只画引脚和正交导线，密集处省略部分标签。'
-               '仅核对连接变化，电路功能仍需单独验证。</span>'
+               f'{scope}，电路功能仍需单独验证。</span>'
                f'<code>PinProof v{__version__}</code></footer></main></body></html>')
     return "".join(doc)

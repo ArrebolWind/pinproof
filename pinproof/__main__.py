@@ -8,6 +8,7 @@ import sys
 from . import __version__
 from .audit import audit, report, snapshot, TITLES
 from .connect import connect
+from .intent import check_intent
 from .model import FormatError
 from .reader import load_project
 from .reference import load_reference, verify
@@ -26,6 +27,8 @@ def arguments(args):
         if name == "compare":
             command.add_argument("candidate", type=Path, help="待核对版本")
             command.add_argument("--strict-names", action="store_true", help="普通改名也阻断")
+            command.add_argument("--intent", type=Path, action="append", metavar="PLAN.json",
+                                 help="逐脚核对改动清单，漏改及计划外变更均阻断")
             command.add_argument("--html", type=Path, help="另存离线报告 (.html)")
         command.add_argument("--schematic", help="多原理图工程中指定一份原理图的名称")
         command.add_argument("--json", type=Path, help="另存结构化结果 (.json)")
@@ -55,6 +58,21 @@ def location(nl, key, index):
     return f"{index[key].name or '无名网'} @ {p.sheet} ({p.x}, {p.y})"
 
 
+def intent_summary(intent):
+    def show(value):
+        if value is None:
+            return "不存在"
+        return value or "（空）"
+
+    for group, label in (("expected", "已完成"), ("missing", "漏改"), ("unexpected", "计划外")):
+        for item in intent[group]:
+            yield (f"[{label}] {item['pin']} · {item['field']}  "
+                   f"{show(item['from'])} → {show(item['to'])}")
+    status = int(bool(intent["missing"] or intent["unexpected"]))
+    yield (f"{'REVIEW' if status else 'PASS'}  已完成 {len(intent['expected'])} 项 · "
+           f"漏改 {len(intent['missing'])} 项 · 计划外 {len(intent['unexpected'])} 项 · 退出码 {status}")
+
+
 def main(argv=None):
     args = arguments(argv)
     try:
@@ -74,24 +92,34 @@ def main(argv=None):
             lines.extend(data["differences"])
             lines.append(f"{'REVIEW' if status else 'PASS'}  {len(data['differences'])} 处差异 · 退出码 {status}")
         else:
+            if args.intent and len(args.intent) != 1:
+                raise FormatError("仅可指定一份 --intent 改动清单")
             new = connect(load_project(args.candidate, args.schematic))
             findings = audit(old, new, strict_names=args.strict_names)
             data = report(old, new, findings, args.strict_names)
+            if args.intent:
+                intent = check_intent(old, new, args.intent[0])
+                data["intent"] = intent
+                data["status"] = "review" if intent["missing"] or intent["unexpected"] else "pass"
             if args.html:
                 from .render import html_report
-                outputs.append((args.html, ".html", html_report(old, new, findings, args.strict_names)))
-            blocking = sum(f.blocking for f in findings)
-            status = int(blocking > 0)
+                options = {"intent": data["intent"]} if args.intent else {}
+                outputs.append((args.html, ".html", html_report(old, new, findings, args.strict_names, **options)))
+            status = int(data["status"] == "review")
             lines.extend([f"基准  {summary(old)}", f"改版  {summary(new)}"])
-            left, right = old.by_pin(), new.by_pin()
-            for f in findings:
-                lines.append(f"[{'复核' if f.blocking else '提示'} · {TITLES[f.code]}] {f.message}")
-                for key in f.pins[:6]:
-                    lines.append(f"  {key}  {location(old, key, left)} → {location(new, key, right)}")
-                if len(f.pins) > 6:
-                    lines.append(f"  另有 {len(f.pins) - 6} 个引脚，完整列表见 --json 或 --html")
-            lines.append(f"{'REVIEW' if status else 'PASS'}  {blocking} 项待复核 · "
-                         f"{len(findings) - blocking} 条提示 · 退出码 {status}")
+            if args.intent:
+                lines.extend(intent_summary(data["intent"]))
+            else:
+                blocking = sum(f.blocking for f in findings)
+                left, right = old.by_pin(), new.by_pin()
+                for f in findings:
+                    lines.append(f"[{'复核' if f.blocking else '提示'} · {TITLES[f.code]}] {f.message}")
+                    for key in f.pins[:6]:
+                        lines.append(f"  {key}  {location(old, key, left)} → {location(new, key, right)}")
+                    if len(f.pins) > 6:
+                        lines.append(f"  另有 {len(f.pins) - 6} 个引脚，完整列表见 --json 或 --html")
+                lines.append(f"{'REVIEW' if status else 'PASS'}  {blocking} 项待复核 · "
+                             f"{len(findings) - blocking} 条提示 · 退出码 {status}")
         if args.json:
             outputs.append((args.json, ".json", json.dumps(data, ensure_ascii=False, indent=2) + "\n"))
         write_new(outputs)
