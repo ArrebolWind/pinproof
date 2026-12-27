@@ -1,0 +1,21 @@
+{
+  "result": "match",
+  "scope": "page-local",
+  "cross_page_checked": false,
+  "inputs_unchanged": true,
+  "source_set_sha256": "b37ade01b5fce4ff533fe9f1ccb40e0be3b666dd40ea8d506ad958e5464d04e0",
+  "reader_sha256": "09b8fac192d6aca52e933ff108ec9e3cb22514bf7e8d70782c4322487aee2b8e",
+  "manifest_pages": 1,
+  "board_components": 42,
+  "verified_physical_pads": 128,
+  "pcb_logical_pins": 125,
+  "pcb_only_empty_pins": 0,
+  "pcb_names_seen_on_multiple_pages": 0,
+  "schematic_pins": 125,
+  "explicit_name_pins": 69,
+  "unlabeled_pins_with_dollar_pcb_name": 43,
+  "both_empty_pins": 13,
+  "matched_pages": 1,
+  "matched_page_groups": 43,
+  "page_pin_pairs_covered": 7750
+}
