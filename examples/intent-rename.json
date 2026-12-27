@@ -1,5 +1,6 @@
 {
   "schema": "pinproof.intent/v1",
+  "baseline": "84af61374dffcee34bbdb538b0c69d597aaeba25d33edb6fa38a6b629c716521",
   "changes": [
     {"pin": "D1.1", "field": "net", "from": "LED_A", "to": "LED_IN"},
     {"pin": "R1.2", "field": "net", "from": "LED_A", "to": "LED_IN"},

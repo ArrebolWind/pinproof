@@ -53,7 +53,16 @@ def variant(inputs, source, name, edits):
 def prepare(out):
     inputs = out / "inputs"
     build(inputs)
-    (out / PLAN).write_bytes(Path(__file__).with_name(PLAN).read_bytes())
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "pinproof", "plan", inputs / "base/lamp.eprj3",
+         "--rename", "LED_A", "LED_IN", "--json", out / PLAN, "--html", out / "plan.html"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    if result.returncode or not (out / "plan.html").is_file():
+        raise ValueError("基准改名计划未能生成")
+    expected = json.loads(Path(__file__).with_name(PLAN).read_text(encoding="utf-8"))
+    if json.loads((out / PLAN).read_text(encoding="utf-8")) != expected:
+        raise ValueError("由旧图生成的计划与独立保存的预期不一致")
     variant(inputs, "rename", "typo", {"anode:NET": {"value": "LED_INN"}})
     variant(inputs, "rename", "extra", {"R1:Value": {"value": "10k"}, "out-1": {"startY": 32}})
     # The synthetic fixture is repaired here. PinProof only reads it.
@@ -77,7 +86,7 @@ def run_case(out, log, stem, title, before, after, code, wanted):
     row = {"id": stem, "title": title, "baseline": base, "candidate": candidate,
            "exit_code": result.returncode, "expected_exit": code, "counts": None}
     if wanted is None:
-        if ("基准不符" not in result.stderr or result.stdout or report.exists() or page.exists()):
+        if ("清单与基准不一致" not in result.stderr or result.stdout or report.exists() or page.exists()):
             raise ValueError(f"{stem} 未正确拒绝过期清单")
         row["error"] = stem + ".txt"
         (out / row["error"]).write_text(result.stderr, encoding="utf-8", newline="\n")

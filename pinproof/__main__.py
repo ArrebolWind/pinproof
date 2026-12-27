@@ -19,11 +19,16 @@ def arguments(args):
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="action", required=True)
     for name, help_ in [("inspect", "读取原理图连接"), ("compare", "复核改版前后的引脚分组"),
+                        ("plan", "基于旧图制作带基准标识的改动清单"),
                         ("verify", "与独立整理的逐脚网名表核对")]:
         command = commands.add_parser(name, help=help_)
         command.add_argument("source", type=Path, help="文件夹工程 .eprj3 或单页 .esch2")
         if name == "verify":
             command.add_argument("reference", type=Path, help="归一化对照表 JSON")
+        if name == "plan":
+            command.add_argument("--rename", action="append", nargs=2, metavar=("原网", "新网"),
+                                 help="把指定命名网的全部引脚列入改名计划，可重复指定")
+            command.add_argument("--html", type=Path, help="另存基准图的离线清单编辑器")
         if name == "compare":
             command.add_argument("candidate", type=Path, help="待核对版本")
             command.add_argument("--strict-names", action="store_true", help="普通改名也阻断")
@@ -64,6 +69,8 @@ def intent_summary(intent):
             return "不存在"
         return value or "（空）"
 
+    yield ("已核对基准 " + intent["baseline"][:12] if intent.get("baseline") else
+           "未锁定完整基准 · 仅校验逐项原值，建议用 plan 创建清单")
     for group, label in (("expected", "已完成"), ("missing", "漏改"), ("unexpected", "计划外")):
         for item in intent[group]:
             yield (f"[{label}] {item['pin']} · {item['field']}  "
@@ -83,6 +90,19 @@ def main(argv=None):
             lines.append(summary(old))
             for n in old.nets:
                 lines.append(f"  {n.name or '无名网'}  {'  '.join(n.pins)}")
+            status = 0
+        elif args.action == "plan":
+            from .planner import build_plan, planner_html
+            if not args.json and not args.html:
+                raise FormatError("plan 请用 --json 输出清单，或用 --html 输出离线编辑器")
+            data = build_plan(old, args.rename or [])
+            if args.html:
+                outputs.append((args.html, ".html", planner_html(old, data)))
+            lines.extend([summary(old), f"基准标识  {data['baseline']}"])
+            lines.append(f"计划改动 {len(data['changes'])} 项" if data["changes"]
+                         else "空清单，核对时任何变化都需要复核")
+            if args.html:
+                lines.append(f"打开 {args.html.name} 选择改动并下载清单")
             status = 0
         elif args.action == "verify":
             data = verify(old, load_reference(args.reference))

@@ -1,8 +1,10 @@
 """Check an explicit per-pin change list against independent netlist snapshots."""
 
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
+import re
 
 from .model import FormatError, Netlist
 from .reader import decode, nonempty
@@ -20,13 +22,30 @@ def _change(key, field, before, after):
     return {"pin": key, "field": field, "from": before, "to": after}
 
 
+def baseline_id(nl: Netlist) -> str:
+    """Stable across save history, file names, layout-only movement and input order."""
+    # Include the exact pin identities and the partition, not just the name on
+    # each pin. Two separate islands are allowed to have the same empty name.
+    pins = sorted((p.ref, p.number, p.role, p.part, p.value) for p in nl.pins.values())
+    nets = sorted((n.name, sorted(n.pins)) for n in nl.nets)
+    wire_format = json.dumps([SCHEMA, pins, nets], ensure_ascii=True, separators=(",", ":"))
+    return sha256(wire_format.encode("ascii")).hexdigest()
+
+
 def _read_plan(path, old, new, left):
     try:
         doc = decode(Path(path).read_text(encoding="utf-8-sig"))
     except (ArithmeticError, ValueError, RecursionError) as exc:
         raise FormatError(f"改动清单 JSON 无效：{exc}") from exc
-    if not isinstance(doc, dict) or doc.keys() != {"schema", "changes"} or doc["schema"] != SCHEMA:
-        raise FormatError(f"改动清单仅允许 schema（{SCHEMA}）和 changes 字段")
+    if (not isinstance(doc, dict) or doc.get("schema") != SCHEMA or
+            "changes" not in doc or doc.keys() - {"schema", "changes", "baseline"}):
+        raise FormatError(f"清单须含 schema（{SCHEMA}）和 changes，仅可另含 baseline")
+    if "baseline" in doc:
+        lock = doc["baseline"]
+        if not isinstance(lock, str) or not re.fullmatch("[0-9a-f]{64}", lock):
+            raise FormatError("baseline 必须是 plan 产生的 64 位小写十六进制标识")
+        if lock != baseline_id(old):
+            raise FormatError("清单与基准不一致，请核实图纸版本和原清单")
     if not isinstance(doc["changes"], list):
         raise FormatError("改动清单 changes 须为数组，空数组表示禁止变更")
 
@@ -60,7 +79,7 @@ def _read_plan(path, old, new, left):
                 if any(counts[label] > 1 for counts in names):
                     raise FormatError(f"{row} 网名 {label!r} 对应多个独立网络，存在歧义")
         planned[key, field] = _change(key, field, before, after)
-    return planned
+    return planned, doc.get("baseline")
 
 
 def _groups(nl, stable):
@@ -94,7 +113,7 @@ def _topology(old, new, stable):
 def check_intent(old: Netlist, new: Netlist, path):
     """Return fulfilled requests, unmet requests and unplanned actual changes."""
     left, right = old.by_pin(), new.by_pin()
-    planned = _read_plan(path, old, new, left)
+    planned, baseline = _read_plan(path, old, new, left)
     stable, fulfilled, unexpected = set(), set(), []
     for key in sorted(left.keys() | right.keys()):
         if key not in left or key not in right:
@@ -120,6 +139,7 @@ def check_intent(old: Netlist, new: Netlist, path):
     unexpected.extend(_topology(old, new, stable))
     return {
         "schema": SCHEMA,
+        **({"baseline": baseline} if baseline else {}),
         "expected": [item for key, item in planned.items() if key in fulfilled],
         "missing": [item for key, item in planned.items() if key not in fulfilled],
         "unexpected": unexpected,

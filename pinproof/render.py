@@ -155,7 +155,8 @@ def html_report(old, new, findings, strict_names=False, intent=None):
         legend = "彩色点标出复核项与提示涉及的引脚"
     else:
         n = len(intent["missing"]) + len(intent["unexpected"])
-        heading = "改动清单核对"
+        scope_id = "基准 " + e(intent["baseline"][:12]) if intent.get("baseline") else "仅核验逐项原值"
+        heading = f"改动清单核对 · {scope_id}"
         counts = []
         for group, title, _ in INTENT_GROUPS:
             items = intent[group]
