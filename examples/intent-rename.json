@@ -1,0 +1,8 @@
+{
+  "schema": "pinproof.intent/v1",
+  "changes": [
+    {"pin": "D1.1", "field": "net", "from": "LED_A", "to": "LED_IN"},
+    {"pin": "R1.2", "field": "net", "from": "LED_A", "to": "LED_IN"},
+    {"pin": "TP1.1", "field": "net", "from": "LED_A", "to": "LED_IN"}
+  ]
+}
