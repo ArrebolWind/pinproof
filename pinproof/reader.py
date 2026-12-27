@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 import json
+import math
 from pathlib import Path
 
 from .model import Circuit, FormatError, Pin, Point, Sheet, Wire
@@ -71,7 +72,7 @@ def records(lines):
                     raise FormatError("文档头缺失")
                 domain = nonempty(body.get("docType"), "文档类型")
                 client = str(body.get("client", ""))
-                if domain in {"SCH_PAGE", "SYMBOL"}:
+                if domain in {"SCH_PAGE", "SYMBOL", "DEVICE"}:
                     uuid = nonempty(body.get("uuid"), "文档 uuid")
                     active = documents.setdefault((domain, uuid), {})
                 else:
@@ -80,7 +81,7 @@ def records(lines):
             if not seen_header:
                 raise FormatError("首条记录缺少文档头")
             if active is None:
-                # Footprint artwork, blobs and device metadata have no sheet connectivity.
+                # Footprint artwork and blobs have no sheet connectivity.
                 continue
             eid = nonempty(header.get("id"), "图元 ID")
             ticket = header.get("ticket")
@@ -127,7 +128,7 @@ class Document:
                 target = result.attrs[host]
                 value = body.get("value")
                 if key in target and value != target[key] and key in {
-                    "Symbol", "Pin Name", "Pin Number", "Designator", "NET", "Name",
+                    "Symbol", "Device", "Pin Name", "Pin Number", "Designator", "NET", "Name",
                     "Supplier Part", "Manufacturer Part", "Value", "Global Net Name", "Reuse Block",
                 }:
                     raise FormatError(f"{key} 存在多个相互冲突的属性")
@@ -154,10 +155,10 @@ def point(sheet, x, y):
 
 def _up(item):
     if item.get("yAxisDirection", "up") != "up":
-        raise FormatError("仅支持 Y 轴向上的图页与符号")
+        raise FormatError("仅支持显式向上或旧版省略方向的坐标记录")
 
 
-def _place(sheet, comp, pin):
+def _place(sheet, comp, pin, *, screen_axes=False):
     _up(comp)
     _up(pin)
     angle = comp.get("rotation")
@@ -168,6 +169,10 @@ def _place(sheet, comp, pin):
         raise FormatError("isMirror 须为布尔值")
     if mirrored and angle in (90, 270):
         raise FormatError("镜像后再旋转 90° 或 270° 的组合尚未校准")
+    if screen_axes:
+        # Keep file coordinates in the report. In screen coordinates a positive
+        # counterclockwise angle maps (x, y) to (y, -x) at 90 degrees.
+        angle = (-int(angle)) % 360
     x = coord(pin.get("x"))
     y = coord(pin.get("y"))
     if mirrored:
@@ -177,11 +182,47 @@ def _place(sheet, comp, pin):
     return point(sheet, coord(comp.get("x")) + x, coord(comp.get("y")) + y)
 
 
-def components(sheet, page, symbols, *, local_ports=True):
+def _symbol_id(attrs, devices):
+    if "Symbol" in attrs:
+        return nonempty(attrs["Symbol"], "器件 Symbol 属性")
+    device = nonempty(attrs.get("Device"), "缺少 Symbol 时的 Device 引用")
+    meta = devices.get(device, {})
+    defaults = meta.get("attributes")
+    if not isinstance(defaults, dict):
+        raise FormatError("器件缺少 Symbol，且没有可用的内嵌 DEVICE 属性")
+    return nonempty(defaults.get("Symbol"), "内嵌 DEVICE 的 Symbol 属性")
+
+
+def _legacy_origin(comp):
+    """Only recover integer origins within two binary64 steps in old screen rows."""
+    if "yAxisDirection" in comp:
+        return comp
+    result = comp
+    for key in ("x", "y"):
+        value = comp.get(key)
+        if not isinstance(value, Decimal) or not 1 <= value.copy_abs() <= 1_000_000_000:
+            continue
+        rounded = value.to_integral_value()
+        if not 0 < abs(value - rounded) <= Decimal("1e-12"):
+            continue
+        origin, raw = float(rounded), float(value)
+        if raw == origin or Decimal(str(raw)) != value:
+            continue
+        first = math.nextafter(origin, raw)
+        if raw not in (first, math.nextafter(first, raw)):
+            continue
+        if result is comp:
+            result = comp.copy()
+        result[key] = int(rounded)
+    return result
+
+
+def components(sheet, page, symbols, *, local_ports=True, devices=None):
     pins, flags = [], []
+    endpoints = None
     for eid, comp in page.groups["COMPONENT"].items():
         attrs = page.attrs[eid]
-        sym_id = nonempty(attrs.get("Symbol"), "器件 Symbol 属性")
+        sym_id = _symbol_id(attrs, devices or {})
         if sym_id not in symbols:
             raise FormatError("图页中找不到器件引用的内嵌符号")
         symbol = symbols[sym_id]
@@ -189,6 +230,8 @@ def components(sheet, page, symbols, *, local_ports=True):
         category = meta.get("docType")
         if type(category) is not int:
             raise FormatError("符号类型须为整数")
+        if "Symbol" not in attrs and category != 2:
+            raise FormatError("仅允许通过 DEVICE 解析普通器件符号")
         if category == 20 and not symbol.groups["PIN"]:
             continue  # Drawing border.
         if category not in (2, 18, 19):
@@ -209,8 +252,13 @@ def components(sheet, page, symbols, *, local_ports=True):
                 (not pad.get("partId") and len(symbol.groups["PART"]) == 1)]
         if not pads or (category == 18 and len(pads) != 1):
             raise FormatError("符号无可用引脚，或电源标志引脚数不明确")
+        placed = _legacy_origin(comp) if category == 2 else comp
+        start = len(pins)
+        direction = comp.get("yAxisDirection", "down")
         for pid, pad in pads:
-            pos = _place(sheet, comp, pad)
+            if direction != pad.get("yAxisDirection", "down"):
+                raise FormatError("符号引脚与元件的纵轴方向不一致")
+            pos = _place(sheet, placed, pad, screen_axes=direction == "down")
             if category in (18, 19):
                 label = nonempty(attrs.get("Name"), "电源标志名称" if category == 18 else "网络端口名称")
                 if any(_text(attrs, k) not in ("", label) for k in ("NET", "Global Net Name")):
@@ -228,6 +276,13 @@ def components(sheet, page, symbols, *, local_ports=True):
             part = supplier or manufacturer
             value = _text(attrs, "Value")
             pins.append(Pin(ref, number, role, part, pos, value))
+        if placed is not comp:
+            if endpoints is None:
+                endpoints = {(line.get(end + "X"), line.get(end + "Y"))
+                             for line in page.groups["LINE"].values() for end in ("start", "end")}
+            contacts = {(pin.at.x, pin.at.y) for pin in pins[start:]}
+            if len(endpoints & contacts) < 2:
+                raise FormatError("浮点尾差缺少两个独立导线端点印证")
     return tuple(pins), tuple(flags)
 
 
@@ -243,8 +298,14 @@ def decode_sheet(name, data, *, local_ports=True):
         raise FormatError("不支持图元 " + ", ".join(sorted(unsupported)))
     for canvas in page.groups["CANVAS"].values():
         _up(canvas)
+    axes = [row.get("yAxisDirection", "down") for group in ("COMPONENT", "LINE", "CANVAS")
+            for row in page.groups[group].values()]
+    if any(direction != axes[0] for direction in axes):
+        raise FormatError("图页坐标系混用，无法判定连接")
     symbols = {uid: Document.parse(rows) for (kind, uid), rows in data.items() if kind == "SYMBOL"}
-    pins, flags = components(name, page, symbols, local_ports=local_ports)
+    devices = {uid: rows.get(("META", "META"), {}) for (kind, uid), rows in data.items()
+               if kind == "DEVICE"}
+    pins, flags = components(name, page, symbols, local_ports=local_ports, devices=devices)
     groups = defaultdict(list)
     for item in page.groups["LINE"].values():
         _up(item)
@@ -253,8 +314,8 @@ def decode_sheet(name, data, *, local_ports=True):
             raise FormatError("线段未引用有效 WIRE")
         start, end = [point(name, coord(item.get(k + "X")), coord(item.get(k + "Y")))
                       for k in ("start", "end")]
-        if start == end or (start.x != end.x and start.y != end.y):
-            raise FormatError("暂不支持零长度或非正交导线")
+        if start.x != end.x and start.y != end.y:
+            raise FormatError("暂不支持非正交导线")
         groups[group].append((start, end))
     wires = []
     for eid in page.groups["WIRE"]:
@@ -265,6 +326,11 @@ def decode_sheet(name, data, *, local_ports=True):
             raise FormatError("导线的局部与全局网名不一致，无法判定层次图连接")
         if not groups[eid]:
             raise FormatError("存在没有线段的 WIRE")
+        for a, b in groups[eid]:
+            if a == b and (not label or len(groups[eid]) != 1
+                           or sum(p.at == a for p in pins) != 1
+                           or [name for pt, name in flags if pt == a] != [label]):
+                raise FormatError("零长度导线必须独立、具名并与唯一引脚及同名标志重合")
         wires.append(Wire(label, tuple(groups[eid])))
     return ids[0], Sheet(name, pins, tuple(wires), flags)
 
