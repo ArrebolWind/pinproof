@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#081923">
+<meta name="description" content="PinProof 离线复核嘉立创 EDA 专业版原理图。观看 87 秒演示，打开改动清单、复核报告和修复版报告，亲自重放六个案例。">
+<title>PinProof · 原理图改版复核</title>
+<style>
+:root {
+  --base: #071722;
+  --text: #eff8fa;
+  --secondary: #b1c8d0;
+  --mint: #7be9c9;
+  --rule: #24404b;
+  --dim: #95b2bc;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+  background: var(--base);
+  color: var(--text);
+  font: 16px/1.65 system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box }
+body, h1, h2, p, figure, ol { margin: 0 }
+body {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 88% 0, #10383680, transparent 49rem),
+              radial-gradient(ellipse at 10% 12%, #10304a6b, transparent 47rem);
+}
+a, button { color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation }
+a { text-decoration: none }
+button { font: inherit; padding: 0; background: none; border: 0; cursor: pointer }
+:focus-visible { outline: 3px solid #b4edff; outline-offset: 4px }
+[hidden] { display: none !important }
+svg { display: block; flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+code, time { font-family: var(--mono); font-variant-numeric: tabular-nums }
+.wrap { width: min(1216px, 100% - clamp(32px, 8vw, 112px)); margin-inline: auto }
+header { border-bottom: 1px solid #25414a99 }
+.bar, .brand, .links, .links a, .actions, .play, .head, .method, .copy, .terminal, .terminal code { display: flex; align-items: center }
+.bar, .head { justify-content: space-between; gap: 12px }
+.bar { min-height: 76px }
+.brand { gap: 11px; font-size: 23px; letter-spacing: -.75px; font-weight: 690 }
+.brand svg { width: 35px; height: 35px; color: var(--mint) }
+.brand small { color: var(--secondary); font-size: 14px; font-weight: 450; letter-spacing: 0; border-left: 1px solid #47606b; padding-left: 18px; margin-left: 7px; line-height: 1.2 }
+.links { gap: clamp(14px, 2.3vw, 32px) }
+.links a, .method { gap: 7px; min-height: 44px; color: var(--secondary); font-size: 14px; white-space: nowrap }
+.links a:last-child { color: var(--mint); border: 1px solid #356658; background: #133d3666; border-radius: 10px; padding: 0 16px }
+.links svg, .method svg { width: 17px; height: 17px }
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) clamp(290px,26vw,342px);
+  grid-template-areas: "movie intro" "movie chapters" "about about";
+  grid-template-rows: auto auto auto;
+  column-gap: clamp(28px,3.7vw,52px);
+  margin-top: clamp(28px,4vw,54px);
+}
+.screen {
+  grid-area: movie;
+  align-self: center;
+  min-width: 0;
+  background: #06151f;
+  border-radius: 17px;
+  box-shadow: 0 17px 46px #0003, 0 0 0 1px #395361;
+  overflow: hidden;
+}
+video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: contain; background: #071d2c }
+video:focus-visible { outline-offset: -4px }
+.intro { grid-area: intro; align-self: end }
+h1 { font-size: clamp(29px,2.55vw,38px); font-weight: 680; letter-spacing: .01em; line-height: 1.32 }
+.lead { color: var(--secondary); font-size: 16px; line-height: 1.85; text-wrap: pretty; margin-top: 13px }
+.lead code { font-size: .95em; color: #e1f7ff; white-space: nowrap }
+.actions { margin: 22px 0; gap: 16px }
+.play { min-height: 46px; padding: 0 20px; gap: 9px; color: #06281f; font-size: 15px; font-weight: 700; background: var(--mint); border-radius: 10px }
+.play svg { fill: currentColor; stroke: none; width: 17px; height: 17px }
+.play .pause-icon, .play[data-playing] .play-icon { display: none }
+.play[data-playing] .pause-icon { display: block }
+.duration { color: var(--secondary); font-size: 14px }
+.chapters { grid-area: chapters; align-self: start }
+.chapter {
+  --accent: var(--dim);
+  width: 100%;
+  display: grid;
+  grid-template-columns: 58px minmax(0,1fr) 18px;
+  align-items: center;
+  text-align: left;
+  min-height: clamp(45px,3.9vw,54px);
+  color: #deeff3;
+  border-top: 1px solid var(--rule);
+  font-size: 15px;
+}
+.chapter time { color: var(--accent); font-size: 14px }
+.chapter svg { width: 16px; height: 16px; color: var(--accent); justify-self: end }
+.chapter[aria-current="true"] { --accent: var(--mint); color: var(--mint) }
+.about { grid-area: about; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 20px; color: var(--dim); font-size: 13px }
+.topic { color: #a1d7c9; white-space: nowrap }
+.error { color: #ffd2bb; margin-top: 10px; font-size: 14px }
+.error a { text-decoration: underline; text-underline-offset: 3px }
+.cases { margin-top: clamp(34px,4vw,52px) }
+h2 { font-size: clamp(21px,1.8vw,25px); font-weight: 645; line-height: 1.45 }
+.rail {
+  list-style: none; display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+  padding: 0; margin-top: 17px;
+  border: 1px solid #2a4550; border-radius: 15px; overflow: hidden;
+  background: #0d2531;
+}
+.rail li { display: flex; min-width: 0 }
+.rail li + li { border-left: 1px solid #2a4550 }
+.case {
+  display: grid; grid-template-columns: 26px minmax(0,1fr) 18px; gap: 3px 12px;
+  width: 100%; align-content: center;
+  align-items: center; padding: 23px clamp(16px,2vw,26px);
+}
+.case:focus-visible { outline-offset: -4px }
+.case strong { font-size: 17px; font-weight: 610 }
+.case > svg:first-child { color: var(--case-color, #9ccff4); width: 23px; height: 23px }
+.case .arrow { color: var(--dim); width: 17px; height: 17px }
+.case span { grid-column: 2/-1; font-size: 14px; color: var(--secondary) }
+.case code { font-size: 14px; white-space: nowrap }
+.rail li:nth-child(2) { --case-color: #ffb58c }
+.rail li:last-child { --case-color: var(--mint) }
+.replay { display: grid; grid-template-columns: minmax(0,1fr) minmax(344px,45%); align-items: center; gap: 24px; padding: clamp(30px,4vw,45px) 0 52px }
+.replay p { color: var(--secondary); font-size: 14px; margin-top: 8px }
+.terminal { min-width: 0; gap: 10px; justify-content: space-between; border: 1px solid #29434b; background: #05131c; padding: 8px 9px 8px clamp(12px,1.5vw,21px); border-radius: 12px }
+.terminal code { min-width: 0; gap: 12px; color: #deefee; font-size: clamp(13px,1.15vw,15px); overflow-wrap: anywhere; user-select: all }
+.terminal code::before { content: "›"; color: var(--mint); font-size: 1.45em; user-select: none }
+.copy { flex: none; min-width: 44px; min-height: 44px; gap: 7px; justify-content: center; border-radius: 8px; color: var(--mint); font-size: 14px; padding: 0 9px }
+.copy svg { width: 17px; height: 17px }
+#copy-status { color: var(--mint) }
+a, button, .chapter time, .arrow, .chapter svg { transition: color .2s, background-color .2s, transform .2s, border-color .2s }
+@media (hover:hover) {
+  .play:hover { background: #a3ffdd; transform: translateY(-1px) }
+  .links a:hover, .method:hover { color: #fff; border-color: var(--mint) }
+  .chapter:hover { --accent: var(--mint); color: var(--mint) }
+  .case:hover, .copy:hover { background: #173944 }
+  .case:hover .arrow { color: var(--mint); transform: translate(2px,-2px) }
+  .chapter:hover svg { transform: translateX(2px) }
+}
+button:active { transform: scale(.985) }
+@media (max-width: 990px) {
+  .wrap { max-width: 800px }
+  .hero { grid-template-columns: minmax(0,1fr); grid-template-areas: "intro" "movie" "chapters" "about"; margin-top: 28px }
+  .intro { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px 20px; align-items: center; margin-bottom: 21px }
+  .lead { grid-column: 1/-1; grid-row: 2; margin: 0; line-height: 1.65 }
+  .actions { margin: 0; flex-direction: row-reverse }
+  .chapters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 24px; margin-top: 16px }
+  .chapter { min-height: 48px }
+  .case { grid-template-columns: minmax(0,1fr) 17px; padding: 17px; gap: 4px }
+  .case > svg:first-child { display: none }
+  .case span { grid-column: 1/-1 }
+  .replay { grid-template-columns: minmax(0,1fr); gap: 17px }
+  .terminal code { font-size: 15px }
+}
+@media (max-width: 680px) {
+  .bar { min-height: 62px }
+  .brand { font-size: 20px; gap: 7px }
+  .brand svg { width: 29px; height: 29px }
+  .brand small { display: none }
+  .links { gap: 16px }
+  .links a, .method { font-size: 13px; gap: 4px }
+  .links a:last-child { min-height: 39px; padding: 0 10px }
+  .intro { margin-bottom: 15px; gap: 10px }
+  .lead { font-size: 14px }
+  .play { display: none }
+  h1 { font-size: clamp(22px,5.8vw,29px) }
+  .screen { border-radius: 11px }
+  .chapters { gap: 0 16px; margin-top: 15px }
+  .chapter { min-height: 49px; grid-template-columns: 48px minmax(0,1fr); font-size: 14px }
+  .chapter time { font-size: 13px }
+  .chapter svg { display: none }
+  .about { margin-top: 12px }
+  .rail { grid-template-columns: minmax(0,1fr); margin-top: 11px }
+  .rail li + li { border-left: 0; border-top: 1px solid #2a4550 }
+  .case { grid-template-columns: 25px minmax(0,1fr) 18px; padding: 15px 18px; column-gap: 12px }
+  .case > svg:first-child { display: block }
+  .case span { grid-column: 2/-1 }
+  .case strong { font-size: 16px }
+  .terminal code { font-size: clamp(11px,3.4vw,14px) }
+  .terminal code::before, .copy span { display: none }
+  .terminal { padding: 5px 6px 5px 12px; gap: 5px }
+  .replay { padding-bottom: 32px }
+}
+@media (max-width: 420px) {
+  .links { gap: 11px }
+  .links a svg { display: none }
+  .duration { font-size: 12px }
+  .chapters { column-gap: 12px }
+  .chapter { grid-template-columns: auto; align-content: center; min-height: 64px; line-height: 1.55; row-gap: 2px }
+  .chapter time { color: var(--mint); font-size: 12px }
+  .chapter[aria-current="true"] { box-shadow: inset 0 1px var(--mint) }
+  .head { gap: 6px }
+  .method svg { width: 14px; height: 14px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; transform: none !important }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 36 36" stroke-width="2.4">
+        <path d="M6 28V13l7-7h9m8 2V23l-7 7h-9" stroke-width="2.6"/>
+        <circle cx="6" cy="29" r="2.7" fill="#071722"/><circle cx="30" cy="7" r="2.7" fill="#071722"/>
+        <path d="m12 18 4 4 8-9" stroke-width="3.2"/>
+      </svg>
+      PinProof<small>嘉立创 EDA 专业版</small>
+    </div>
+    <nav class="links" aria-label="GitHub 仓库">
+      <a href="https://github.com/ArrebolWind/pinproof#readme">项目说明<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+      <a href="https://github.com/ArrebolWind/pinproof/archive/refs/heads/main.zip" aria-label="下载 PinProof 源码 ZIP"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载源码</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="title">
+    <div class="intro">
+      <h1 id="title">原理图改版复核</h1>
+      <p class="lead">只计划把 <code>LED_A</code> 改成 <code>LED_IN</code>。三个引脚都改对了，为什么还要复核？</p>
+      <div class="actions">
+        <button id="play" type="button" class="play" aria-controls="film" hidden>
+          <svg class="play-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2 18 10 4 18z"/></svg>
+          <svg class="pause-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2h4v16H4zm8 0h4v16h-4z"/></svg>
+          <span id="play-text">播放演示</span>
+        </button>
+        <span class="duration">87 秒 · 中文无声</span>
+      </div>
+    </div>
+    <div class="screen">
+      <video id="film" width="1600" height="900" controls preload="metadata" playsinline
+             src="./intent-v020.mp4" poster="./pinproof-cover.jpg"
+             aria-label="PinProof 原理图改版复核演示" aria-describedby="about">
+        <a href="./intent-v020.mp4">打开 MP4 演示视频</a>
+      </video>
+    </div>
+    <nav class="chapters" id="chapters" aria-label="跳转并播放演示片段" hidden>
+      <button class="chapter" type="button" aria-controls="film" data-second="6"><time datetime="PT6S">00:06</time>制作改动清单<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button class="chapter" type="button" aria-controls="film" data-second="23"><time datetime="PT23S">00:23</time>定位计划外改动<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button class="chapter" type="button" aria-controls="film" data-second="49"><time datetime="PT49S">00:49</time>复验修复结果<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button class="chapter" type="button" aria-controls="film" data-second="64"><time datetime="PT1M4S">01:04</time>核验 H610 主板<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </nav>
+    <div class="about" id="about" role="group" aria-label="视频简介">
+      <p>灯板为合成样例，视频展示真实命令回放和页面截图。工具离线运行，H610 只核验页内连接。Codex 辅助开发和制片。</p>
+      <span class="topic">#嘉立创EDA AI生态热身赛</span>
+    </div>
+  </section>
+  <p id="video-error" class="error" role="status" hidden>视频无法在此播放，可<a href="./intent-v020.mp4">打开 MP4 文件</a>或直接查看下方报告。</p>
+  <section class="cases" aria-labelledby="cases-title">
+    <div class="head">
+      <h2 id="cases-title">跟着案例复核</h2>
+      <a class="method" href="https://github.com/ArrebolWind/pinproof/blob/main/docs/public-checks.md">H610 核验方法<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+    </div>
+    <ol class="rail">
+      <li><a class="case" href="./case-plan.html">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6m-6 4h4"/></svg>
+        <strong>打开改动清单</strong>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
+        <span>三个引脚，统一改为 <code>LED_IN</code></span>
+      </a></li>
+      <li><a class="case" href="./case-extra.html">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.3" stroke-width="2.4"/></svg>
+        <strong>查看复核报告</strong>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
+        <span><code>R1</code> 阻值变化，<code>TP2</code> 断线</span>
+      </a></li>
+      <li><a class="case" href="./case-fixed.html">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6" stroke-width="2.2"/></svg>
+        <strong>对照修复报告</strong>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
+        <span>保留新网名，计划外改动归零</span>
+      </a></li>
+    </ol>
+  </section>
+  <section class="replay" aria-labelledby="replay-title">
+    <div>
+      <h2 id="replay-title">本地重放六个案例</h2>
+      <p>下载并解压源码，用 Python 3.10 及以上版本在项目根目录运行。<br>先打开 <code>out/intent/04-extra.html</code>，再看 <code>05-fixed.html</code>。</p>
+      <p id="copy-status" role="status" hidden></p>
+    </div>
+    <div class="terminal">
+      <code id="command">python examples/intent_replay.py</code>
+      <button id="copy" class="copy" type="button" aria-label="复制复验命令" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v12h1"/></svg>
+        <span>复制</span>
+      </button>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+  const film = byId('film');
+  const play = byId('play');
+  const chapters = byId('chapters');
+  const markers = [...chapters.querySelectorAll('[data-second]')];
+  const error = byId('video-error');
+  let pendingSeek = null;
+  let active = null;
+
+  function updateTime() {
+    let current = null;
+    for (const button of markers) {
+      if (film.currentTime >= Number(button.dataset.second)) current = button;
+    }
+    if (current === active) return;
+    if (active) active.removeAttribute('aria-current');
+    if (current) current.setAttribute('aria-current', 'true');
+    active = current;
+  }
+
+  function updatePlay() {
+    const playing = !film.paused && !film.ended;
+    play.toggleAttribute('data-playing', playing);
+    byId('play-text').textContent = playing ? '暂停演示' : film.ended ? '重新播放' : '播放演示';
+    updateTime();
+  }
+
+  function seekWhenReady() {
+    if (pendingSeek === null || film.readyState < 1) return;
+    film.currentTime = pendingSeek;
+    pendingSeek = null;
+    updateTime();
+  }
+
+  function start(at) {
+    if (typeof at === 'number') pendingSeek = at;
+    else if (film.ended) pendingSeek = 0;
+    seekWhenReady();
+    const result = film.play();
+    if (result) result.catch(reason => {
+      if (reason.name !== 'AbortError') error.hidden = false;
+      updatePlay();
+    });
+  }
+
+  for (const button of markers) {
+    button.addEventListener('click', () => {
+      start(Number(button.dataset.second));
+      const frame = film.getBoundingClientRect();
+      if (frame.top < 0 || frame.bottom > window.innerHeight) {
+        film.scrollIntoView({block:'center', behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+      }
+    });
+  }
+
+  film.addEventListener('loadedmetadata', seekWhenReady);
+  film.addEventListener('timeupdate', updateTime);
+  film.addEventListener('seeked', updateTime);
+  film.addEventListener('play', () => { error.hidden = true; updatePlay(); });
+  film.addEventListener('pause', updatePlay);
+  film.addEventListener('ended', updatePlay);
+  film.addEventListener('error', () => { error.hidden = false; updatePlay(); });
+  play.addEventListener('click', () => {
+    if (film.paused || film.ended) start();
+    else film.pause();
+  });
+  if (film.error) error.hidden = false;
+  play.hidden = chapters.hidden = false;
+
+  const copy = byId('copy');
+  const command = byId('command');
+  const status = byId('copy-status');
+  let timer;
+  copy.hidden = false;
+  copy.addEventListener('click', async () => {
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      status.textContent = '命令已复制';
+    } catch {
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(command);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = '命令已选中，请手动复制';
+      } else {
+        status.textContent = '请手动复制命令';
+      }
+    }
+    status.hidden = false;
+    timer = setTimeout(() => { status.hidden = true; }, 3000);
+  });
+})();
+</script>
+</body>
+</html>

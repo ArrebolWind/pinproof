@@ -1,0 +1,75 @@
+仅将 D1.1、R1.2、TP1.1 所在的 LED_A 改名为 LED_IN，其他连接和器件值维持原状。
+在项目根目录用 PowerShell 重跑。若使用 --out，请替换下一行的目录。
+$out = 'out/intent'
+
+## 01-missing · 尚未改名
+python -B -m pinproof compare "$out/inputs/base/lamp.eprj3" "$out/inputs/base/lamp.eprj3" --intent "$out/intent-rename.json"
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  base · 6 器件 · 10 引脚 · 4 网络
+已核对基准 84af61374dff
+[漏改] D1.1 · net  LED_A → LED_IN
+[漏改] R1.2 · net  LED_A → LED_IN
+[漏改] TP1.1 · net  LED_A → LED_IN
+REVIEW  已完成 0 项 · 漏改 3 项 · 计划外 0 项 · 退出码 1
+01-missing  尚未改名
+  退出码 1 · 已完成 0 · 漏改 3 · 计划外 0 · 01-missing.html / 01-missing.json
+
+## 02-renamed · 仅按计划改名
+python -B -m pinproof compare "$out/inputs/base/lamp.eprj3" "$out/inputs/rename/lamp.eprj3" --intent "$out/intent-rename.json"
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  rename · 6 器件 · 10 引脚 · 4 网络
+已核对基准 84af61374dff
+[已完成] D1.1 · net  LED_A → LED_IN
+[已完成] R1.2 · net  LED_A → LED_IN
+[已完成] TP1.1 · net  LED_A → LED_IN
+PASS  已完成 3 项 · 漏改 0 项 · 计划外 0 项 · 退出码 0
+02-renamed  仅按计划改名
+  退出码 0 · 已完成 3 · 漏改 0 · 计划外 0 · 02-renamed.html / 02-renamed.json
+
+## 03-typo · 错拼为 LED_INN
+python -B -m pinproof compare "$out/inputs/base/lamp.eprj3" "$out/inputs/typo/lamp.eprj3" --intent "$out/intent-rename.json"
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  typo · 6 器件 · 10 引脚 · 4 网络
+已核对基准 84af61374dff
+[漏改] D1.1 · net  LED_A → LED_IN
+[漏改] R1.2 · net  LED_A → LED_IN
+[漏改] TP1.1 · net  LED_A → LED_IN
+[计划外] D1.1 · net  LED_A → LED_INN
+[计划外] R1.2 · net  LED_A → LED_INN
+[计划外] TP1.1 · net  LED_A → LED_INN
+REVIEW  已完成 0 项 · 漏改 3 项 · 计划外 3 项 · 退出码 1
+03-typo  错拼为 LED_INN
+  退出码 1 · 已完成 0 · 漏改 3 · 计划外 3 · 03-typo.html / 03-typo.json
+
+## 04-extra · 改名正确，但 R1 变为 10 kΩ 且 TP2.1 断开
+python -B -m pinproof compare "$out/inputs/base/lamp.eprj3" "$out/inputs/extra/lamp.eprj3" --intent "$out/intent-rename.json"
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  extra · 6 器件 · 10 引脚 · 5 网络
+已核对基准 84af61374dff
+[已完成] D1.1 · net  LED_A → LED_IN
+[已完成] R1.2 · net  LED_A → LED_IN
+[已完成] TP1.1 · net  LED_A → LED_IN
+[计划外] R1.1 · value  1k → 10k
+[计划外] R1.2 · value  1k → 10k
+[计划外] TP2.1 · net  OUT → （空）
+REVIEW  已完成 3 项 · 漏改 0 项 · 计划外 3 项 · 退出码 1
+04-extra  改名正确，但 R1 变为 10 kΩ 且 TP2.1 断开
+  退出码 1 · 已完成 3 · 漏改 0 · 计划外 3 · 04-extra.html / 04-extra.json
+
+## 05-fixed · 恢复 1 kΩ 和 TP2.1 连线，保留新网名
+python -B -m pinproof compare "$out/inputs/base/lamp.eprj3" "$out/inputs/fixed/lamp.eprj3" --intent "$out/intent-rename.json"
+基准  base · 6 器件 · 10 引脚 · 4 网络
+改版  fixed · 6 器件 · 10 引脚 · 4 网络
+已核对基准 84af61374dff
+[已完成] D1.1 · net  LED_A → LED_IN
+[已完成] R1.2 · net  LED_A → LED_IN
+[已完成] TP1.1 · net  LED_A → LED_IN
+PASS  已完成 3 项 · 漏改 0 项 · 计划外 0 项 · 退出码 0
+05-fixed  恢复 1 kΩ 和 TP2.1 连线，保留新网名
+  退出码 0 · 已完成 3 · 漏改 0 · 计划外 0 · 05-fixed.html / 05-fixed.json
+
+## 06-stale · 改用已更名的基准，旧清单过期
+python -B -m pinproof compare "$out/inputs/fixed/lamp.eprj3" "$out/inputs/rename/lamp.eprj3" --intent "$out/intent-rename.json"
+ERROR  无法判定 · 清单与基准不一致，请核实图纸版本和原清单 · 退出码 2
+06-stale  改用已更名的基准，旧清单过期
+  退出码 2 · 无法判定，未出具报告 · 06-stale.txt

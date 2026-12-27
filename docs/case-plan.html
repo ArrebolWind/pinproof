@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>改动清单 · PinProof</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.55 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:#163449;background:#f1f4f7;--line:#d5dfe6;--mint:#006b68;--gray:#53697a;--rust:#ac381e}
+body,h1,h2,p,dl,dd{margin:0}
+main{max-width:1200px;margin:auto;padding:0 32px 36px}
+header,header b,.row,.actions,button,summary,.check{display:flex;align-items:center;gap:10px}
+header{gap:18px;padding:26px 0 20px}
+header b{font:750 22px/1 system-ui,sans-serif;letter-spacing:-1px}
+header span{font-weight:500;color:var(--gray);border-left:1px solid #b9c8d4;padding-left:18px}
+.row{justify-content:space-between;flex-wrap:wrap}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:white;min-width:0}
+button,select,summary,input[type=checkbox],.check,.choice{cursor:pointer}
+button{justify-content:center;padding:9px 16px;min-height:44px;font-weight:600;transition:background-color .15s}
+button:hover{background:#eef5f7}
+button:disabled{cursor:default;background:#e7edf1;color:#607384;border-color:transparent}
+:focus-visible,.choice:has(:focus-visible){outline:3px solid #007ea2;outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,dd,code,td,.choice,p,.check{overflow-wrap:anywhere}
+code,dd,.choice strong,.choice .net,td:not(:nth-child(2)),#target{font-family:"Cascadia Mono",Consolas,ui-monospace,"Microsoft YaHei",monospace}
+h1{font-size:clamp(23px,3vw,32px);line-height:1.3;letter-spacing:-.025em}
+h2{font-size:18px;line-height:1.45}
+small,dt,.muted,.details{color:var(--gray);font-size:13px;font-weight:400}
+.overview{background:#10354b;color:white;padding:21px 26px;border-radius:16px;gap:18px}
+.overview>div:first-child{flex:1 1 260px;min-width:0}
+.overview small{color:#bfd5e0;display:block;margin-bottom:3px}
+.actions{gap:20px;flex-wrap:wrap}
+.actions a{color:#e0f5f1;text-underline-offset:4px;text-decoration-color:#88b5bb;font-size:14px}
+.actions :focus-visible{outline-color:#91f6e4}
+#download{background:#89efdc;color:#0b383e;border:0;padding:11px 19px}
+#download:hover{background:#acfaeb}
+.workspace{display:grid;grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr);gap:16px;margin:16px 0}
+.panel{min-width:0;background:white;border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.browser{display:flex;flex-direction:column}
+.search{position:relative;margin:16px 0 10px}
+.search svg{position:absolute;left:12px;top:13px;color:var(--gray);pointer-events:none}
+input[type=search],input[type=text],select{padding:9px 11px;width:100%;height:44px}
+input[type=search]{padding-left:38px}
+input::placeholder{color:#63788a}
+input:disabled,select:disabled{background:#f1f4f7}
+.cols,.choice{display:grid;grid-template-columns:1fr .8fr 1.25fr;gap:8px;align-items:center;padding:8px 10px}
+.cols{color:var(--gray);font-size:13px}
+#pins{flex:1;height:0;min-height:248px;max-height:360px;overflow:auto;scrollbar-gutter:stable;padding:3px}
+.choice{position:relative;font-size:14px;min-height:44px;border-radius:7px;transition:background-color .15s}
+.choice:hover{background:#f1f6f9}
+.choice:has(:checked){color:#025f5a;background:#dff6f0;box-shadow:inset 3px 0 var(--mint)}
+.choice input{position:absolute;width:1px;height:1px;opacity:0}
+.choice strong{padding-left:2px}
+#pin-title{font:700 20px/1.35 Consolas,ui-monospace,monospace}
+dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 17px;background:#f3f7fa;border-radius:9px;padding:12px 14px}
+dd{font-size:14px;font-weight:600;margin-top:2px}
+.inputs{display:grid;grid-template-columns:1fr 1.2fr;gap:14px}
+.inputs>div{min-width:0}
+.field{display:flex;align-items:center;justify-content:space-between;min-height:24px;margin-bottom:5px;font-weight:600;font-size:14px}
+.check{font-size:14px;gap:6px;font-weight:400}
+input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;accent-color:var(--mint)}
+#scope{font-size:14px;margin:15px 0 3px;font-weight:600}
+#members{max-height:76px;overflow:auto;display:block;font-size:13px;color:var(--gray);padding:1px 0}
+#warning{color:var(--rust);font-size:14px;margin-top:9px}
+#approve{margin-top:10px;color:var(--rust)}
+.submit{margin-top:16px;display:flex;justify-content:flex-end}
+#apply:not(:disabled){background:var(--mint);border-color:var(--mint);color:white}
+#apply:not(:disabled):hover{background:#005957}
+#plan{scroll-margin-top:14px}
+#plan h2 span{color:var(--mint);font-size:15px;margin-left:6px;font-weight:600}
+#empty,#no-pins,#no-selection{text-align:center;background:#f6f8fa;color:var(--gray);font-size:14px;padding:21px 12px;border-radius:8px;margin-top:14px}
+.plain{min-height:34px;padding:4px 8px;border:0;font-size:14px;color:var(--mint)}
+.remove{color:var(--rust);margin-left:auto}
+.remove:hover{background:#fff3ed}
+.feedback{gap:10px;display:flex;align-items:center;flex-wrap:wrap}
+#notice{font-size:14px;color:var(--mint)}
+.table-wrap{max-height:430px;overflow:auto;margin-top:14px}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;text-align:left;font-size:14px}
+td,th{padding:8px 12px;border-bottom:1px solid #e6edf1}
+th{position:sticky;top:0;background:#f3f7fa;color:var(--gray);font-weight:500;font-size:13px}
+th:first-child{width:20%}th:nth-child(2){width:15%}th:last-child{width:76px;text-align:right}
+td:nth-child(4){font-weight:600;color:var(--mint)}
+td:nth-child(3),td:nth-child(4){white-space:pre-wrap}
+.details{margin-top:15px}
+.details summary{display:list-item}
+.details code{display:block;margin-top:5px;user-select:all}
+@media(max-width:820px){
+main{padding:0 14px 24px}header{padding:19px 0}
+.workspace{grid-template-columns:1fr;gap:12px;margin:12px 0}
+.overview,.panel{padding:16px}
+.actions{gap:12px;justify-content:space-between;flex:1 1 auto}
+#pins{min-height:156px;max-height:210px}
+.search{margin:12px 0 4px}
+input[type=search],input[type=text],select{font-size:16px}
+}
+@media(max-width:520px){
+.actions{width:100%}#download{padding:10px 12px;font-size:14px}
+.inputs{grid-template-columns:1fr;gap:10px}dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#apply{width:100%}.plain{min-height:44px}
+th,td{padding:7px 4px;font-size:12px}th:last-child{width:52px}.remove{padding:4px;font-size:13px}
+th:nth-child(2){width:17%}
+}
+@media(pointer:coarse){.plain{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header><b><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <rect width="30" height="30" rx="8" fill="#11374e"/>
+    <path d="M7 9h10l6 6v6H12l-5-5z" fill="none" stroke="#71eadb" stroke-width="2"/>
+    <circle cx="7" cy="9" r="3" fill="white"/><circle cx="23" cy="21" r="3" fill="white"/>
+  </svg>PinProof</b><span>改动清单</span></header>
+  <section class="overview row">
+    <div><small id="stats"></small><h1 id="name"></h1></div>
+    <div class="actions">
+      <a href="#plan" id="jump"></a>
+      <button id="download" type="button">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+        下载清单 JSON
+      </button>
+    </div>
+  </section>
+  <noscript>需要启用浏览器的本地 JavaScript 才能编辑清单。</noscript>
+  <div class="workspace">
+    <section class="panel browser" aria-labelledby="source">
+      <div class="row"><h2 id="source">基准引脚</h2><small id="matches" role="status"></small></div>
+      <div class="search">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18"/></svg>
+        <input id="search" type="search" aria-label="查找引脚、网名、脚名或料号" placeholder="查找引脚、网名、脚名或料号" autocomplete="off">
+      </div>
+      <div class="cols" aria-hidden="true"><span>引脚</span><span>脚名</span><span>网名</span></div>
+      <div id="pins" role="radiogroup" aria-labelledby="source"></div>
+      <p id="no-pins" hidden>没有匹配的引脚</p>
+    </section>
+    <section class="panel" aria-label="拟定改动">
+      <p id="no-selection" hidden>请先选择基准引脚</p>
+      <form id="editor" autocomplete="off">
+        <div class="row"><h2 id="pin-title"></h2><small id="location"></small></div>
+        <dl>
+          <div><dt>基准网名</dt><dd id="net"></dd></div>
+          <div><dt>脚名</dt><dd id="role"></dd></div>
+          <div><dt>元件值</dt><dd id="value"></dd></div>
+          <div><dt>料号</dt><dd id="part"></dd></div>
+        </dl>
+        <div class="inputs">
+          <div><label class="field" for="mode">操作</label>
+            <select id="mode">
+              <option value="network">整网改名</option>
+              <option value="net">调整单脚网名</option>
+              <option value="role">修改单脚脚名</option>
+              <option value="value">修改器件值</option>
+              <option value="part">修改器件料号</option>
+            </select>
+          </div>
+          <div>
+            <div class="field"><label id="target-label" for="target">目标网名</label>
+              <label class="check" id="clear-option" hidden><input id="clear" type="checkbox">清空</label>
+            </div>
+            <input type="text" id="target" spellcheck="false" aria-describedby="scope members warning">
+          </div>
+        </div>
+        <p id="scope"></p><code id="members"></code>
+        <p id="warning" role="status" hidden></p>
+        <label class="check" id="approve" hidden><input type="checkbox" id="confirm"><span id="consequence"></span></label>
+        <div class="submit"><button id="apply" type="submit" disabled>加入清单</button></div>
+      </form>
+    </section>
+  </div>
+  <section id="plan" class="panel" aria-labelledby="plan-title" tabindex="-1">
+    <div class="row">
+      <h2 id="plan-title">改动清单 <span id="count"></span></h2>
+      <div class="feedback"><span id="notice" role="status"></span><button id="undo" type="button" class="plain" hidden>撤销上次操作</button></div>
+    </div>
+    <p id="empty">空清单将冻结基准，任何改动都需要复核。</p>
+    <div class="table-wrap" id="entries" hidden>
+      <table aria-label="逐脚改动"><thead><tr><th scope="col">引脚</th><th scope="col">字段</th><th scope="col">原值</th><th scope="col">目标值</th><th scope="col">操作</th></tr></thead><tbody id="changes"></tbody></table>
+    </div>
+  </section>
+  <details class="details"><summary>基准指纹 · SHA-256</summary><code id="hash"></code></details>
+</main>
+<script type="application/json" id="payload">{"name":"base","rows":[{"pin":"D1.1","ref":"D1","net":"LED_A","part":"","value":"","role":"A","sheet":"P1","x":160,"y":60,"group":0},{"pin":"D1.2","ref":"D1","net":"OUT","part":"","value":"","role":"K","sheet":"P1","x":200,"y":60,"group":1},{"pin":"J1.1","ref":"J1","net":"VIN","part":"","value":"","role":"1","sheet":"P1","x":10,"y":60,"group":2},{"pin":"J1.2","ref":"J1","net":"GND","part":"","value":"","role":"2","sheet":"P1","x":10,"y":-20,"group":3},{"pin":"J2.1","ref":"J2","net":"OUT","part":"","value":"","role":"1","sheet":"P1","x":260,"y":60,"group":1},{"pin":"J2.2","ref":"J2","net":"GND","part":"","value":"","role":"2","sheet":"P1","x":260,"y":-20,"group":3},{"pin":"R1.1","ref":"R1","net":"VIN","part":"","value":"1k","role":"1","sheet":"P1","x":50,"y":60,"group":2},{"pin":"R1.2","ref":"R1","net":"LED_A","part":"","value":"1k","role":"2","sheet":"P1","x":90,"y":60,"group":0},{"pin":"TP1.1","ref":"TP1","net":"LED_A","part":"","value":"","role":"1","sheet":"P1","x":120,"y":20,"group":0},{"pin":"TP2.1","ref":"TP2","net":"OUT","part":"","value":"","role":"1","sheet":"P1","x":230,"y":20,"group":1}],"schema":"pinproof.intent/v1","baseline":"84af61374dffcee34bbdb538b0c69d597aaeba25d33edb6fa38a6b629c716521","changes":[{"pin":"D1.1","field":"net","from":"LED_A","to":"LED_IN"},{"pin":"R1.2","field":"net","from":"LED_A","to":"LED_IN"},{"pin":"TP1.1","field":"net","from":"LED_A","to":"LED_IN"}]}</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const data = JSON.parse($('payload').textContent);
+const fields = {net:'网名', role:'脚名', value:'元件值', part:'料号'};
+const key = item => JSON.stringify([item.pin, item.field]);
+const byPin = new Map(data.rows.map(row => [row.pin, row]));
+const groups = new Map(), parts = new Map(), names = new Map();
+for (const row of data.rows) {
+  if (!groups.has(row.group)) groups.set(row.group, []);
+  if (!parts.has(row.ref)) parts.set(row.ref, []);
+  groups.get(row.group).push(row);
+  parts.get(row.ref).push(row);
+  if (row.net) {
+    if (!names.has(row.net)) names.set(row.net, new Set());
+    names.get(row.net).add(row.group);
+  }
+}
+let plan = new Map(data.changes.map(item => [key(item), item]));
+let previous = null, selected = null;
+const node = (tag, text, style) => {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (style) el.className = style;
+  return el;
+};
+const pinsText = rows => rows.map(row => row.pin).join(' · ');
+const fieldOf = mode => mode === 'network' ? 'net' : mode;
+function affected(row, mode) {
+  if (mode === 'network') return groups.get(row.group);
+  if (mode === 'value' || mode === 'part') return parts.get(row.ref);
+  return [row];
+}
+
+// Always calculate "from" using the immutable baseline, including after edits.
+function proposal(row, mode, target, clear) {
+  const field = fieldOf(mode);
+  const rows = affected(row, mode);
+  const alerts = [];
+  if (field === 'net' && (!row.net || names.get(row.net)?.size !== 1))
+    return {error: row.net ? '基准中有多个独立网络同名，无法确定改名范围。' : '无名网没有可核对的基准网名。'};
+  if (!target && (!clear || field === 'net')) return {};
+  if (target !== target.trim() || /[\p{C}]|(?! )\p{Z}/u.test(target))
+    return {error:'请去掉首尾空格、特殊空白和控制字符。'};
+  if (field === 'net') {
+    if (target === row.net) return {error:'目标网名与基准相同。'};
+    const existing = names.get(target);
+    if (existing?.size > 1) return {error:'目标网名对应多个独立网络，无法确定目标。'};
+    const planned = [...plan.values()].find(item => item.field === 'net' &&
+      item.to === target && byPin.get(item.pin).group !== row.group);
+    if (mode === 'network' && (existing || planned))
+      return {error:'该网名已被其他网络使用。请换一个网名，避免整网合并。'};
+    if (existing) {
+      const peers = groups.get(existing.values().next().value);
+      alerts.push('将 ' + row.pin + ' 接入已有网络 ' + target + '（' +
+        pinsText(peers.slice(0, 3)) + (peers.length > 3 ? ' 等 ' + peers.length + ' 脚' : '') + '）');
+    } else if (planned) {
+      alerts.push('将 ' + row.pin + ' 与清单中的 ' + planned.pin + ' 接到同一网络 ' + target);
+    }
+  }
+  const edits = [];
+  let overlaps = 0;
+  for (const member of rows) {
+    const change = {pin:member.pin, field, from:member[field], to:target};
+    const prior = plan.get(key(change));
+    if (prior?.to === target) continue;
+    if (change.from === target) {
+      if (prior) return {error:'该范围里已有不同计划，请先移除对应改动。'};
+      continue;
+    }
+    if (prior) overlaps++;
+    edits.push(change);
+  }
+  if (!edits.length) return {error:'与基准或已有计划相同，无需添加。'};
+  if (overlaps) alerts.push('替换清单中已有的 ' + overlaps + ' 项改动');
+  return {edits, caution: alerts.join('，并')};
+}
+
+function preview() {
+  if (!selected) return {};
+  const clear = $('clear').checked;
+  $('target').disabled = clear;
+  const result = proposal(selected, $('mode').value, clear ? '' : $('target').value, clear);
+  $('warning').hidden = !result.error;
+  $('warning').textContent = result.error || '';
+  $('approve').hidden = !result.caution;
+  $('consequence').textContent = result.caution ? '确认' + result.caution : '';
+  $('apply').disabled = !result.edits || Boolean(result.caution && !$('confirm').checked);
+  $('apply').textContent = result.edits ? '加入清单 · ' + result.edits.length + ' 项' : '加入清单';
+  return result;
+}
+
+function select(row) {
+  selected = row;
+  $('editor').hidden = !row;
+  $('no-selection').hidden = Boolean(row);
+  if (!row) return;
+  $('pin-title').textContent = row.pin;
+  $('location').textContent = row.sheet + ' · (' + row.x + ', ' + row.y + ')';
+  for (const field of Object.keys(fields))
+    $(field).textContent = row[field] || (field === 'net' ? '无名网' : '—');
+  const mode = $('mode').value, field = fieldOf(mode);
+  const rows = affected(row, mode);
+  const subject = mode === 'network' ? row.net || '无名网' : rows.length > 1 ? row.ref : row.pin;
+  $('scope').textContent = subject + ' · 涉及 ' + rows.length + ' 个引脚';
+  $('members').textContent = pinsText(rows);
+  $('members').scrollTop = 0;
+  $('target-label').textContent = '目标' + fields[field];
+  $('target').value = '';
+  $('target').placeholder = '输入新' + fields[field];
+  $('clear-option').hidden = field === 'net' || !rows.some(pin => pin[field]);
+  $('clear').checked = $('confirm').checked = false;
+  preview();
+}
+
+function search() {
+  const query = $('search').value.toLowerCase().trim();
+  const rows = data.rows.filter(row => !query || [row.pin, row.ref, row.net, row.role, row.part, row.value, row.sheet]
+    .some(value => value.toLowerCase().includes(query)));
+  const current = rows.find(row => row.pin.toLowerCase() === query) || rows[0];
+  const fragment = document.createDocumentFragment();
+  for (const row of rows) {
+    const label = node('label', undefined, 'choice');
+    const input = node('input');
+    input.type = 'radio';
+    input.name = 'pin';
+    input.checked = current === row;
+    input.addEventListener('change', () => select(row));
+    label.append(input, node('strong', row.pin), node('span', row.role || '—'),
+      node('span', row.net || '无名网', 'net'));
+    fragment.append(label);
+  }
+  $('pins').replaceChildren(fragment);
+  $('pins').hidden = !rows.length;
+  $('pins').scrollTop = 0;
+  $('no-pins').hidden = Boolean(rows.length);
+  $('matches').textContent = rows.length + ' / ' + data.rows.length;
+  select(current);
+}
+
+function displayPlan(message) {
+  const fragment = document.createDocumentFragment();
+  for (const [id, item] of plan) {
+    const tr = node('tr'), action = node('td'), remove = node('button', '移除', 'plain remove');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', '移除 ' + item.pin + ' 的' + fields[item.field] + '改动');
+    remove.addEventListener('click', () => {
+      const index = tr.sectionRowIndex;
+      const next = new Map(plan);
+      next.delete(id);
+      commit(next, '已移除 ' + item.pin + ' 的' + fields[item.field] + '改动');
+      const buttons = $('changes').querySelectorAll('button');
+      (buttons[Math.min(index, buttons.length - 1)] || $('undo')).focus();
+    });
+    action.append(remove);
+    tr.append(node('td', item.pin), node('td', fields[item.field]), node('td', item.from || '空值'),
+      node('td', item.to || '空值'), action);
+    fragment.append(tr);
+  }
+  $('changes').replaceChildren(fragment);
+  $('empty').hidden = Boolean(plan.size);
+  $('entries').hidden = !plan.size;
+  $('count').textContent = plan.size + ' 项';
+  $('jump').textContent = plan.size ? '查看 ' + plan.size + ' 项改动' : '冻结基准 · 0 项';
+  $('notice').textContent = message;
+  $('undo').hidden = !previous;
+  $('confirm').checked = false;
+  preview();
+}
+
+function commit(next, message) {
+  previous = plan;
+  plan = next;
+  displayPlan(message);
+}
+
+$('search').addEventListener('input', search);
+$('mode').addEventListener('change', () => select(selected));
+for (const id of ['target', 'clear'])
+  $(id).addEventListener('input', () => { $('confirm').checked = false; preview(); });
+$('confirm').addEventListener('change', preview);
+$('editor').addEventListener('submit', event => {
+  event.preventDefault();
+  const result = preview();
+  if (!result.edits || $('apply').disabled) return;
+  const next = new Map(plan);
+  for (const change of result.edits) next.set(key(change), change);
+  $('target').value = '';
+  $('clear').checked = false;
+  commit(next, '已加入 ' + result.edits.length + ' 项改动');
+  $('target').focus();
+});
+$('undo').addEventListener('click', () => {
+  if (!previous) return;
+  plan = previous;
+  previous = null;
+  displayPlan('已撤销');
+  $('plan').focus();
+});
+$('download').addEventListener('click', () => {
+  const contents = {schema:'pinproof.intent/v1', baseline:data.baseline, changes:[...plan.values()]};
+  const blob = new Blob([JSON.stringify(contents, null, 2) + '\n'], {type:'application/json'});
+  const link = node('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'pinproof.intent.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+});
+$('name').textContent = data.name;
+$('stats').textContent = '基准工程 · ' + parts.size + ' 个器件 · ' + data.rows.length + ' 个引脚 · ' + groups.size + ' 个网络';
+$('hash').textContent = data.baseline;
+search();
+displayPlan('');
+</script>
+</body>
+</html>

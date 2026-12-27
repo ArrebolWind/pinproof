@@ -2,108 +2,98 @@
 
 #嘉立创EDA AI生态热身赛
 
-> **预研原型 · 2026 年 12 月 25 日**
->
-> 当前版本可离线对照两张图的连接关系。演示和验收记录均来自立项前的预研。按[活动流程](https://oshwhub.com/article/article_lmhssouw)，本项目拟在立项通过后开发改版意图核验功能。届时会用设计者提供的改动清单区分预期修改、遗漏和意外改动。当前版本尚未实现这项功能。
+原计划只把 `LED_A` 改名为 `LED_IN`。新网名拼对了，R1 却从 1 kΩ 变成 10 kΩ，测试点 TP2 还断了线。
 
-把图中的 LED 符号旋转 180°，两个脚依然接着导线，**四个网络还是四个网络**。真正需要确认的是 D1.1 阳极是否仍然连着 R1.2。
+PinProof 让原理图作者先从旧图列出允许的改动，再让评审者把新图与清单逐脚核对。报告分开列出**已完成、漏改、计划外**三组结果，附原值、目标值或实际值，以及图页坐标和同网引脚。工具直接读取嘉立创 EDA 专业版的文件夹工程，全程离线，不改写图纸。
 
-PinProof 给原理图设计者和代码评审者做这件事。传入两个嘉立创 EDA 专业版文件夹工程，工具从图页的符号引脚、导线和标签重建连接，列出改版前后的同网引脚和图页坐标。整条流程离线执行，不启动编辑器、不上传设计文件、不改写原理图。
+[观看 87 秒演示](https://arrebolwind.github.io/pinproof/) · [离线 MP4](docs/intent-v020.mp4) · [目标验收表](docs/acceptance.md) · [公开工程核验](docs/public-checks.md) · [MIT 许可](LICENSE)
 
-[72 秒演示视频](docs/PinProof-demo.mp4) · [目标验收表](docs/acceptance.md) · [命令实录](docs/demo-session.txt) · [离线报告样例](docs/mixed.html)
+[试填改动清单](https://arrebolwind.github.io/pinproof/case-plan.html) · [查看问题版](https://arrebolwind.github.io/pinproof/case-extra.html) · [对照修复版](https://arrebolwind.github.io/pinproof/case-fixed.html)
 
-![示例中的极性对换和测试点断线](docs/preview.png)
+## 先跑一个案例
 
-## 一分钟复现
-
-需要 Python 3.10 或更高版本。下载仓库，解压，在项目根目录执行下面的命令。运行和测试只使用 Python 标准库，不需要安装软件包或取得 API 密钥。
+安装 Python 3.10 或更高版本，下载或克隆仓库，在项目根目录执行。只用 Python 标准库，无需安装 EDA 客户端或配置模型密钥。
 
 ```sh
-python examples/replay.py
-python -m unittest discover -s tests
+python examples/intent_replay.py
 ```
 
-第一个命令新建 `out/replay`，写入 8 组可检查的最小输入，再依次启动 10 次 CLI，逐次核对退出码。在本地打开 `out/replay/mixed.html` 查看导线示意图、改版坐标和同网引脚。机器可读结果在 `out/replay/mixed.json`，命令输出在 `out/replay/session.txt`。
+打开 **`out/intent/04-extra.html`**。三只脚都按计划改了网名，另有三条意外改动。R1 的阻值影响 `R1.1` 和 `R1.2` 两只脚，`TP2.1` 则从 `OUT` 变为独立无名节点。再看 `05-fixed.html`，恢复阻值和连线后，计划内更名仍然保留。
 
-样例生成器会拒绝覆盖已存在的目录。重复阅读结果可以直接运行下面的单项命令。要重新生成全部输入，先把旧结果目录移到别处，或换用新副本。
+| 案例 | 已完成 | 漏改 | 计划外 | 核验退出码 |
+| --- | ---: | ---: | ---: | ---: |
+| 01 · 忘记改名 | 0 | 3 | 0 | 1 |
+| 02 · 仅按计划改名 | 3 | 0 | 0 | 0 |
+| 03 · 错拼为 `LED_INN` | 0 | 3 | 3 | 1 |
+| 04 · 改名正确，另有阻值变化和断线 | 3 | 0 | 3 | 1 |
+| 05 · 修复后复验 | 3 | 0 | 0 | 0 |
+| 06 · 基准已经换版，清单过期 | — | — | — | 2 |
 
-### 案例一 · 极性反接
+[演示脚本](examples/intent_replay.py)用合成连接记录生成输入和修复版本。它先从旧图生成清单，与[预期清单](examples/intent-rename.json)比对，再运行六次核验。全部符合预期时，脚本本身返回 0。输出目录含 `plan.html`、前五例的 HTML 和 JSON 报告、`06-stale.txt`、`session.txt` 和 `summary.json`。再次运行请指定新目录，例如 `python examples/intent_replay.py --out out/second`。
+
+## 从旧图制作清单
+
+以下命令沿用上面的样例。实际使用时，先保存旧版和新版两份独立工程，保留各自的 `.eprj3`、`sch` 目录及图页。**制作清单只读取旧图。** 以下两种方式任选一种。
+
+**在浏览器里选引脚**
 
 ```sh
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/reverse/lamp.eprj3
+python -m pinproof plan out/intent/inputs/base/lamp.eprj3 --html out/edit.html
 ```
 
-两版都是 6 个器件、10 个脚、4 个网络。D1.1 从 LED_A 移到 OUT，D1.2 从 OUT 移回 LED_A，报告一项极性对换，退出码 1。图纸上的 A 脚由 P1 (160, 60) 移到 P1 (200, 60)。
+打开 `out/edit.html`，搜索 `D1.1`，选择「整网改名」，输入 `LED_IN`。检查受影响的三只脚，点「加入清单」，再点「下载清单 JSON」。将下载的 `pinproof.intent.json` 保存为 `out/plan.json`。编辑器需启用本地 JavaScript，支持调整单脚网名或脚名、修改整件料号或元件值，也可撤销上次操作。
 
-### 案例二 · 标签误并
+**用命令直接改整网名称**
 
 ```sh
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/merge/lamp.eprj3
+python -m pinproof plan out/intent/inputs/base/lamp.eprj3 --rename LED_A LED_IN --json out/plan.json
 ```
 
-将 OUT 的标签改成也在使用的 LED_A，线段坐标保持不动。4 个网络变成 3 个，报告一项网络合并和 6 个相关引脚，退出码 1。
+`--rename` 会把原网上的每个引脚写入清单。原网须唯一，新名称须未占用。可重复指定多组更名。省略 `--rename` 并输出 JSON 会生成空清单，适合只允许移动图元、要求连接和受检属性不变的改版。
 
-### 案例三 · 复合故障与修复
+### 核对新图
 
 ```sh
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/mixed/lamp.eprj3
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/repair/lamp.eprj3
+python -m pinproof compare out/intent/inputs/base/lamp.eprj3 out/intent/inputs/extra/lamp.eprj3 --intent out/plan.json --html out/review.html --json out/review.json
+python -m pinproof compare out/intent/inputs/base/lamp.eprj3 out/intent/inputs/fixed/lamp.eprj3 --intent out/plan.json
 ```
 
-第一条命令同时发现 D1 反接和 TP2.1 断开，退出码 1。第二条读取已恢复连线的样例，旧的旋转记录仍保存在日志中，按记录版本重建后，退出码 0。修正版由样例生成器直接提供，PinProof 不会自动替你接线。
-
-### 案例四 · 约束网名
-
-```sh
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/rename/lamp.eprj3
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/rename/lamp.eprj3 --strict-names
-```
-
-LED_A 更名为 LED_IN，所有同网引脚不变。默认仅提示，退出码 0。若生产测试、固件或布线约束依赖网络名称，启用严格模式，退出码 1。使用先前其他网络的名称会触发复核。
-
-### 案例五 · 不支持的图元
-
-```sh
-python -m pinproof compare out/replay/base/lamp.eprj3 out/replay/unsupported/lamp.eprj3
-```
-
-遇到总线 BUS 会明确停止，退出码 2。不输出通过结论。
-
-## 在自己的工程上使用
-
-先让编辑器完成保存，准备基准版和待核版两个独立目录。请保留工程里的 `sch` 子目录和全部图页。以下路径仅作示例。
-
-```sh
-python -m pinproof inspect old/Board.eprj3 --json before.json
-python -m pinproof compare old/Board.eprj3 new/Board.eprj3 --html review.html --json review.json
-python -m pinproof verify new/Board.eprj3 my-pin-table.json
-```
-
-* `inspect` 列出含器件引脚的网络，未连接的单脚也单独列出。
-* `compare` 解析两份文件夹工程。一个工程中存在多份原理图时，使用 `--schematic 名称` 指定同名原理图。也可以单独指定两个 `.esch2` 文件，此时只对照单页。
-* `verify` 核对独立准备的脚号与网名表。格式见 [expected.json](examples/expected.json)。`rows` 的每行写入 `ref`、`pins` 和可选 `lcsc`，每脚使用字符串数组 `["1", "LED_A"]`。这张表需要从编辑器导出结果或设计规范独立整理，适用于每个脚都有明确网名的设计。
-* `--html` 和 `--json` 仅创建新文件。输出包含设计网名、位号、料号和坐标，请按工程的保密要求存放。
+第一条返回 1，打开 `out/review.html` 查看意外改动。第二条核对修复版，返回 0。命令行输出文件须位于已有目录，且不能覆盖同名文件。只想重看结论时可省略 `--html` 和 `--json`。
 
 | 退出码 | 含义 | 评审动作 |
 | --- | --- | --- |
-| 0 | 对照通过，仍可有改名提示 | 查看提示与设计意图是否一致 |
-| 1 | 发现需要复核的变化 | 根据明细表定位引脚，确认有意改动或修图 |
-| 2 | 输入不完整、格式不支持或输出失败 | 先检查错误，不能据此放行 |
+| 0 | 按本次规则通过 | 检查计划本身是否正确 |
+| 1 | 存在待复核项 | 定位差异，确认意图或修图后重跑 |
+| 2 | 输入不支持、清单失效或输出失败 | 检查错误原因，不能据此放行 |
 
-## 技术范围
+### 清单与基准
 
-* 以 `.eprj3` 的原理图、图页清单和图页 UUID 选取输入。按文档、图元类型、ID 和 ticket 合并日志，保留有效记录。
-* 从内嵌符号的 PART、PIN 和 ATTR 计算器件引脚坐标。支持 Y 轴向上、正交角度、0° 或 180° 镜像，支持单层普通元件和电源标志。
-* 在两轴上扫描线段区间，合并现有端点、引脚和电源坐标。纯十字相交不凭空增加节点。按图页设置合并同名标签，以 `位号.脚号` 为稳定身份比较分组。
-* 借助两侧稳定的同网引脚或唯一网名，识别同件的互换。仅已确认角色为 A/K 或 ANODE/CATHODE 的互换归为极性变化。证据不足时保留拆分或合并的事实。
-* 支持正交导线，不支持斜线、总线、层次块、Y 轴向下、重号、多种相互冲突的网名、90° 或 270° 与镜像的组合。多页要求清单明确跨页设置，关闭跨页且带全局电源标志的组合尚未校准。
-* 当前采用严格坐标相等，超出小数点后 6 位的非零坐标将报告不支持。连接相同的纯布局移动可通过。被动件换脚也可能触发复核，需工程师判断。
-* 不解析 PCB 铜皮、电气参数、完整 BOM 或所有库变体。基准版自身的错误仍可能沿用。工具只能检验已读图元对应的连接关系，不替代原厂 DRC、仿真或实物验证。
+`pinproof.intent/v1` 的 `changes` 以 `pin` 和 `field` 为键，每项写明 `from`、`to`。字段支持命名网 `net`、料号 `part`、元件值 `value`、脚名 `role`。同一脚的同一字段只能写一次。实际改到第三个值时，未实现的目标计入漏改，实际变化计入计划外。
 
-## 可复验记录与来源
+`plan` 生成的 `baseline` 是已读引脚身份、脚名、料号、元件值、网名和连接分组的 SHA-256 摘要。只改坐标、文件名或保存历史且上述信息不变时，清单仍可使用。旧图的受检信息改变后，先确认基准，再重新制订计划。手写清单可省略 `baseline`，此时仅核实各项原值，无法发现旧图中未列入清单的其他变化。
 
-[验收记录](docs/acceptance.md) 分别列出真实工程核对、程序化样例、随机测试的证据与限制。公开样例是自行编写的最小格式数据，省略符号绘图、封装和资源，适用于命令行复现，不能直接用于编辑器打样。演示为命令实录与实际导线图回放，无音频。
+接入自动检查时读取 JSON 顶层 `status` 和 `intent.expected`、`intent.missing`、`intent.unexpected`。在清单模式下，漏改和计划外两组均为空才通过。`findings` 保留普通比较的差异明细，已获允许的改动仍可能出现在其中。
 
-本项目拟参加工具生态赛道。预研原型的代码、测试、演示和技术文稿由 Codex 在项目作者授权下生成并运行。工具本身不接入大模型，不使用付费服务。代码采用 [MIT 许可](LICENSE)，运行时与自动化测试仅使用 Python 标准库。
+## 没有清单时
 
-格式依据 [官方文件夹工程说明](https://github.com/easyeda/easyeda-eprj3-format)、[日志格式说明](https://github.com/easyeda/easyeda-client-cli/blob/main/easyeda-format.md) 和 [原理图图元说明](https://github.com/easyeda/easyeda-format-skill/blob/main/skill_en/documents/SCH_PAGE.md)。本工具独立开发，与嘉立创官方无隶属关系。
+```sh
+python -m pinproof inspect out/intent/inputs/base/lamp.eprj3
+python -m pinproof verify out/intent/inputs/base/lamp.eprj3 examples/expected.json
+python examples/replay.py
+```
+
+- `inspect` 列出含器件引脚的网络，样例为 6 个器件、10 脚、4 个网络。`verify` 核对[独立的逐脚网名表](examples/expected.json)，本例 10 脚一致。对照表应来自独立规范或编辑器导出，适用于每个脚都有明确网名的工程。
+- 不带 `--intent` 的 `compare` 用于浏览两版差异。普通改名默认只提示，`--strict-names` 可让它触发复核。[普通比较演示](examples/replay.py)在新目录 `out/replay` 重放 10 次命令，涵盖 LED 极性对换、支路断开、标签误并和不支持的总线等情形。
+
+## 适用范围
+
+- 支持文件夹工程 `.eprj3` 和独立图页 `.esch2`。多份原理图用 `--schematic 名称` 选择，比较时两版使用同一名称。单页结果只覆盖本页。多页需要明确的同名网络跨页设置。
+- 依据位号和脚号识别引脚，读取正交导线、网名、电源标志及部分单页网络端口。无名网络可检查分组变化，不能直接作为改名清单的起点或终点。新增、删除引脚会列为计划外变化。
+- 总线、层次块、斜线、歧义端口、重复脚号及部分镜像旋转组合会停止判定。公开 H610 样例的 34 页分别通过页内交叉验证，整图跨页连接仍无法确定。详见[公开工程核验](docs/public-checks.md)。
+- 清单和报告可能含位号、网名、料号或坐标，请按工程保密要求保存。工具不检查原设计是否正确、PCB 实际铜连接或上板功能，仍需按项目流程完成电气和实物验证。
+
+## 开发与许可
+
+PinProof 参加[嘉立创 EDA 工具生态赛道](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)。2026 年 12 月 25 日的预研版提供连接差异比较。立项后增加了带基准标识的改动清单、离线编辑器、逐脚意图核验和公开工程交叉验证。代码、测试、演示和文稿有 Codex 辅助，工具运行时不调用大模型。
+
+项目代码采用 [MIT 许可](LICENSE)。公开工程保留原作者许可。格式参考 [EasyEDA 文件夹工程说明](https://github.com/easyeda/easyeda-eprj3-format)和[日志格式说明](https://github.com/easyeda/easyeda-client-cli/blob/main/easyeda-format.md)。本项目与嘉立创官方无隶属关系。
