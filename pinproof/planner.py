@@ -39,7 +39,7 @@ def planner_html(nl: Netlist, plan):
         group = groups[key]
         rows.append({
             "pin": key, "ref": pin.ref, "net": nl.nets[group].name, "part": pin.part,
-            "value": pin.value, "role": pin.role, "sheet": pin.at.sheet,
+            "value": pin.value, "role": pin.role, "sheet": pin.at.sheet, "mpn": pin.mpn,
             "x": pin.at.x, "y": pin.at.y, "group": group,
         })
     payload = {"name": nl.circuit.name, "rows": rows, **plan}

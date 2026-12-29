@@ -6,9 +6,9 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .audit import audit, report, snapshot, TITLES
+from .audit import snapshot, TITLES
 from .connect import connect
-from .intent import check_intent
+from .review import compare
 from .model import FormatError
 from .reader import load_project
 from .reference import load_reference, verify
@@ -109,18 +109,15 @@ def main(argv=None):
             status = int(data["status"] == "review")
             lines.append(summary(old))
             lines.append(f"对照表  {data['expected_pins']} 引脚 · {data['parts']} 器件核对料号")
+            if data["mpns"]:
+                lines.append(f"另有 {data['mpns']} 个器件核对厂商型号")
             lines.extend(data["differences"])
             lines.append(f"{'REVIEW' if status else 'PASS'}  {len(data['differences'])} 处差异 · 退出码 {status}")
         else:
             if args.intent and len(args.intent) != 1:
                 raise FormatError("仅可指定一份 --intent 改动清单")
             new = connect(load_project(args.candidate, args.schematic))
-            findings = audit(old, new, strict_names=args.strict_names)
-            data = report(old, new, findings, args.strict_names)
-            if args.intent:
-                intent = check_intent(old, new, args.intent[0])
-                data["intent"] = intent
-                data["status"] = "review" if intent["missing"] or intent["unexpected"] else "pass"
+            findings, data = compare(old, new, args.intent[0] if args.intent else None, args.strict_names)
             if args.html:
                 from .render import html_report
                 options = {"intent": data["intent"]} if args.intent else {}

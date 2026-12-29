@@ -128,7 +128,7 @@ th:nth-child(2){width:17%}
       <div class="row"><h2 id="source">基准引脚</h2><small id="matches" role="status"></small></div>
       <div class="search">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18"/></svg>
-        <input id="search" type="search" aria-label="查找引脚、网名、脚名或料号" placeholder="查找引脚、网名、脚名或料号" autocomplete="off">
+        <input id="search" type="search" aria-label="查找引脚、网名、脚名、料号或型号" placeholder="查找引脚、网名、脚名、料号或型号" autocomplete="off">
       </div>
       <div class="cols" aria-hidden="true"><span>引脚</span><span>脚名</span><span>网名</span></div>
       <div id="pins" role="radiogroup" aria-labelledby="source"></div>
@@ -142,7 +142,8 @@ th:nth-child(2){width:17%}
           <div><dt>基准网名</dt><dd id="net"></dd></div>
           <div><dt>脚名</dt><dd id="role"></dd></div>
           <div><dt>元件值</dt><dd id="value"></dd></div>
-          <div><dt>料号</dt><dd id="part"></dd></div>
+          <div><dt>供应商料号</dt><dd id="part"></dd></div>
+          <div id="mpn-row" style="grid-column:1/-1" hidden><dt>厂商型号</dt><dd id="mpn"></dd></div>
         </dl>
         <div class="inputs">
           <div><label class="field" for="mode">操作</label>
@@ -151,7 +152,8 @@ th:nth-child(2){width:17%}
               <option value="net">调整单脚网名</option>
               <option value="role">修改单脚脚名</option>
               <option value="value">修改器件值</option>
-              <option value="part">修改器件料号</option>
+              <option value="part">修改供应商料号</option>
+              <option value="mpn">修改厂商型号</option>
             </select>
           </div>
           <div>
@@ -185,7 +187,7 @@ th:nth-child(2){width:17%}
 'use strict';
 const $ = id => document.getElementById(id);
 const data = JSON.parse($('payload').textContent);
-const fields = {net:'网名', role:'脚名', value:'元件值', part:'料号'};
+const fields = {net:'网名', role:'脚名', value:'元件值', part:'供应商料号', mpn:'厂商型号'};
 const key = item => JSON.stringify([item.pin, item.field]);
 const byPin = new Map(data.rows.map(row => [row.pin, row]));
 const groups = new Map(), parts = new Map(), names = new Map();
@@ -211,7 +213,7 @@ const pinsText = rows => rows.map(row => row.pin).join(' · ');
 const fieldOf = mode => mode === 'network' ? 'net' : mode;
 function affected(row, mode) {
   if (mode === 'network') return groups.get(row.group);
-  if (mode === 'value' || mode === 'part') return parts.get(row.ref);
+  if (mode === 'value' || mode === 'part' || mode === 'mpn') return parts.get(row.ref);
   return [row];
 }
 
@@ -280,6 +282,7 @@ function select(row) {
   if (!row) return;
   $('pin-title').textContent = row.pin;
   $('location').textContent = row.sheet + ' · (' + row.x + ', ' + row.y + ')';
+  $('mpn-row').hidden = !row.mpn;
   for (const field of Object.keys(fields))
     $(field).textContent = row[field] || (field === 'net' ? '无名网' : '—');
   const mode = $('mode').value, field = fieldOf(mode);
@@ -298,7 +301,7 @@ function select(row) {
 
 function search() {
   const query = $('search').value.toLowerCase().trim();
-  const rows = data.rows.filter(row => !query || [row.pin, row.ref, row.net, row.role, row.part, row.value, row.sheet]
+  const rows = data.rows.filter(row => !query || [row.pin, row.ref, row.net, row.role, row.part, row.mpn, row.value, row.sheet]
     .some(value => value.toLowerCase().includes(query)));
   const current = rows.find(row => row.pin.toLowerCase() === query) || rows[0];
   const fragment = document.createDocumentFragment();

@@ -18,6 +18,7 @@ TITLES = {
     "polarity": "极性对换", "swap": "引脚对换", "split": "网络拆分", "merge": "网络合并",
     "open": "支路断开", "renamed": "网络改名", "reused": "网名换组", "added": "新增引脚",
     "removed": "缺失引脚", "part": "器件变更", "role": "脚名变更",
+    "label": "网名出现或消失", "rewired": "连接重新配对",
 }
 
 
@@ -54,14 +55,33 @@ def _pairs(old, new, i, j):
             continue
         if new.pins[right].ref != new.pins[left].ref:
             continue
-        if before.name and after.name and before.name != after.name:
+        if before.name != after.name and (
+            (before.name and after.name) or before.name in stable or after.name in stable
+        ):
             continue
         possible[left].add(right)
+        # A spare connector pin has no shared peer, so it never appears in
+        # overlaps. Accept that half only when both complete groups, including
+        # their labels, are the exact inverse of the other terminal's move.
+        prior, later = old.nets[i[right]], new.nets[j[left]]
+        if (before.name == after.name and prior.name == later.name
+                and prior.pins == (right,) and later.pins == (left,)):
+            possible[right].add(left)
+    candidates = []
+    targets, sources = defaultdict(set), defaultdict(set)
     for left in sorted(possible):
         if len(possible[left]) == 1:
             right = next(iter(possible[left]))
             if left < right and possible.get(right) == {left}:
-                yield left, right
+                candidates.append((left, right))
+                for x, y in ((left, right), (right, left)):
+                    targets[i[x]].add(j[y])
+                    sources[j[y]].add(i[x])
+    # Two crossed, anonymous, two-pin links can be explained by a swap at
+    # either end. Do not project incompatible explanations at the same time.
+    for left, right in candidates:
+        if all(len(targets[i[x]]) == len(sources[j[x]]) == 1 for x in (left, right)):
+            yield left, right
 
 
 def _name(n):
@@ -75,6 +95,8 @@ def audit(old: Netlist, new: Netlist, *, strict_names=False):
         results.append(Finding(code, message, tuple(sorted(keys)), blocking))
 
     i, j = membership(old), membership(new)
+    for key in sorted(i.keys() & j.keys()):
+        old.pins[key].require_identity(new.pins[key].ref, new.pins[key].number)
     moved = {}
     for left, right in _pairs(old, new, i, j):
         moved[left], moved[right] = right, left
@@ -98,12 +120,14 @@ def audit(old: Netlist, new: Netlist, *, strict_names=False):
         first, second = old.pins[key], new.pins[key]
         if first.role != second.role:
             add("role", f"{key} 脚名从 {first.role or '—'} 变为 {second.role or '—'}", (key,))
-        if (first.part, first.value) != (second.part, second.value):
-            before = " ".join(filter(None, (first.part, first.value))) or "—"
-            after = " ".join(filter(None, (second.part, second.value))) or "—"
-            parts[first.ref, before, after].append(key)
-    for (ref, before, after), keys in parts.items():
-        add("part", f"{ref} 从 {before} 变为 {after}", keys)
+        fields = (("料号", first.part, second.part), ("厂商型号", first.mpn, second.mpn),
+                  ("元件值", first.value, second.value))
+        changed = tuple(row for row in fields if row[1] != row[2])
+        if changed:
+            parts[first.ref, changed].append(key)
+    for (ref, changes), keys in parts.items():
+        detail = "，".join(f"{label} {src or '空值'} → {dst or '空值'}" for label, src, dst in changes)
+        add("part", f"{ref} {detail}", keys)
 
     # Undo confirmed permutations only in the diagnostic projection. A two-pin
     # swap should not be double-counted as two splits and two merges.
@@ -113,9 +137,22 @@ def audit(old: Netlist, new: Netlist, *, strict_names=False):
         destinations[i[key]].add(projected[key])
         origins[projected[key]].add(i[key])
     old_names = {n.name for n in old.nets if n.name}
+    covered = set()
     for a, before in enumerate(old.nets):
         target = sorted(destinations[a])
         if len(target) > 1:
+            # A closed 2-by-2 change is one verifiable rewiring. Without a
+            # stable label or a third witness we cannot identify the culprit.
+            if (not before.name and len(before.pins) == 2 and len(target) == 2
+                    and all(not new.nets[b].name and len(new.nets[b].pins) == 2 for b in target)
+                    and len(origins[target[0]]) == 2 and origins[target[0]] == origins[target[1]]):
+                pair = sorted(origins[target[0]])
+                if all(not old.nets[k].name and len(old.nets[k].pins) == 2 for k in pair):
+                    if a == pair[0]:
+                        left, right = (old.nets[k].pins for k in pair)
+                        add("rewired", "两组无名连接重新配对，无法确定改动发生在哪一端", left + right)
+                        covered.update(target)
+                    continue
             floating = [b for b in target if len(new.nets[b].pins) == 1 and not new.nets[b].name]
             if floating and len(target) - len(floating) <= 1:
                 detached = [new.nets[b].pins[0] for b in floating]
@@ -130,12 +167,15 @@ def audit(old: Netlist, new: Netlist, *, strict_names=False):
             if any(k not in j for k in before.pins):
                 continue
             if before.name != after.name:
+                if not before.name or not after.name:
+                    add("label", f"{_name(before)} → {_name(after)}，请确认网络标识", before.pins)
+                    continue
                 reused = after.name in old_names
                 add("reused" if reused else "renamed",
                     f"{_name(before)} → {_name(after)}" + ("，新名称原属其他网络" if reused else ""),
                     before.pins, strict_names or reused)
     for b, after in enumerate(new.nets):
-        if len(origins[b]) > 1:
+        if len(origins[b]) > 1 and b not in covered:
             before = [_name(old.nets[a]) for a in sorted(origins[b])]
             add("merge", f"{'、'.join(before[:5])}{'…' if len(before) > 5 else ''} 合入 {_name(after)}",
                 after.pins)

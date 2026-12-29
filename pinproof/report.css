@@ -64,14 +64,34 @@ td small{display:block;font-size:12px;margin-top:2px}
 .changes small{display:block;font:400 13px/1.5 system-ui,"Microsoft YaHei",sans-serif;color:var(--gray)}
 .changes td{white-space:pre-wrap}
 .changes td:last-child{font-weight:600}
+.review-groups h2{flex-wrap:wrap;gap:3px 14px}
+.review-groups ul{list-style:none;margin:0;padding:0}
+.review-groups li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:16px;padding:12px 20px;border-top:1px solid #e5ebf0;overflow-wrap:anywhere}
+.review-groups small{margin-top:3px}
+.delta{display:flex;align-items:center;gap:12px;font-family:"Cascadia Mono",Consolas,ui-monospace,"Microsoft YaHei",monospace;white-space:pre-wrap}
+.delta>span:first-child,.delta>strong{min-width:0}
+.delta>span:first-child{color:var(--gray)}
+.delta>strong{color:var(--rust)}
 .absent{font-weight:400;color:var(--gray)}
 .clear{padding:17px 20px;margin-bottom:12px;color:var(--mint)}
 footer{margin-top:25px;border-top:1px solid var(--line);padding:16px 2px;font-size:12px}
+.pinlink,.return{color:#005d62;text-decoration-line:underline;text-underline-offset:3px;text-decoration-color:#73aaa9}
+.pinlink span{display:inline-block;font-size:13px;transition:transform .16s ease}
+.pinlink:hover span{transform:translate(2px,2px)}
+.pinlink:focus-visible,.return:focus-visible{outline:3px solid #0a8198;outline-offset:3px;border-radius:3px}
+.return{display:none;font-size:13px;line-height:1.8;margin-top:6px;font-weight:600;width:fit-content}
+tr[id]{scroll-margin-top:26vh}
+tr:target{outline:2px solid #137b7b;outline-offset:-2px}
+tr:target td,tr:target th{background:#e3f7f4}
+tr:target .return{display:block}
+@media(prefers-reduced-motion:reduce){.pinlink span{transition:none}}
 @media screen and (max-width:770px){
 main{padding:0 14px 20px}.overview{padding:18px;gap:18px}header{padding:20px 0}
 em{display:block;margin:5px 0 0;font-size:14px;line-height:2}
 .changes h2{padding:11px 12px;font-size:16px}
 .changes small{font-size:12px}
+.review-groups li{grid-template-columns:minmax(0,1fr);padding:10px 12px;gap:5px;font-size:14px}
+.delta{gap:8px}
 .maps{grid-template-columns:1fr;gap:10px}dl{width:100%;justify-content:space-between}dd{font-size:19px}
 summary{grid-template-columns:25px 1fr 16px;gap:5px 8px;padding:14px}
 summary span:not(.num){grid-row:2;grid-column:1/-1;font-size:13px}
@@ -80,11 +100,13 @@ td,th{font-size:12px;padding:9px 7px}td i,th i{display:block;margin-left:0;font-
 td small{font-size:11px}thead th{font-size:12px}
 }
 @media print{
+.pinlink{color:inherit;text-decoration:none}.pinlink span,tr:target .return{display:none}
+tr:target{outline:none}
 :root{background:white;font-size:10pt}main{padding:0}details,.overview,.maps{break-inside:avoid}
 .overview{background:white;border:1px solid #ccc;padding:12px}.overview *{color:#10354b!important}
 .changes:target{outline:none}em a{text-decoration:none}
 .section-title,.changes h2,thead,summary{break-after:avoid}
-thead{display:table-header-group}tr{break-inside:avoid}td,th{padding:6px 9px;font-size:10pt}
+thead{display:table-header-group}tr,.review-groups li{break-inside:avoid}td,th{padding:6px 9px;font-size:10pt}
 .table-wrap{overflow:visible}
 summary:after{display:none}header{padding:4px 0 10px}details:not([open]){display:none}
 }

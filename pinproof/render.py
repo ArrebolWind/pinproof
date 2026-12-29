@@ -110,7 +110,7 @@ INTENT_GROUPS = (
     ("expected", "预期改动", "已实现的目标值"),
 )
 FIELD_LABELS = {
-    "net": "网名", "part": "料号", "value": "元件值", "role": "脚名",
+    "net": "网名", "part": "料号", "value": "元件值", "role": "脚名", "mpn": "厂商型号",
     "peers": "同网引脚", "pin": "引脚", "presence": "引脚增删", "topology": "连接分组",
 }
 
@@ -126,7 +126,54 @@ def intent_value(field, value):
     return e(value)
 
 
-def intent_tables(intent):
+def unexpected_groups(items, old, new):
+    """Group equal component properties for display only, in first-seen order."""
+    groups, seen = {}, set()
+    for index, item in enumerate(items):
+        key, field = item["pin"], item["field"]
+        group = index  # Every other change keeps its own row.
+        if field in ("part", "value", "mpn") and (key, field) not in seen:
+            before, after = old.pins.get(key), new.pins.get(key)
+            # A dot can belong to the designator or to the pin number.
+            if before and after and (before.ref, before.number) == (after.ref, after.number):
+                group = (before.ref, field, item["from"], item["to"])
+            seen.add((key, field))
+        groups.setdefault(group, []).append(item)
+    return list(groups.values())
+
+
+def jump_to_pin(key, targets, content, label):
+    target = targets.get(key)
+    if not target:
+        return content
+    return (f'<a class="pinlink" href="#{target}" aria-label="查看{e(label)}的位置及连接">'
+            f'{content}<span aria-hidden="true"> ↘</span></a>')
+
+
+def unexpected_summary(groups, count, old, targets):
+    yield ('<section class="changes review-groups" aria-labelledby="review-groups-title">'
+           '<h2 id="review-groups-title">意外改动摘要'
+           f'<span>{count} 条记录涉及 {len(groups)} 个复核项</span></h2>'
+           '<ul role="list">')
+    for group in groups:
+        item = group[0]
+        field, key = item["field"], item["pin"]
+        detail = ""
+        if len(group) > 1:
+            key = old.pins[key].ref
+            pins = "、".join(e(row["pin"]) for row in group[:4])
+            if len(group) > 4:
+                pins += " 等"
+            change = {"value": "改值", "mpn": "型号变更", "part": "料号变更"}[field]
+            detail = f'<small>同一次{change}涉及 {len(group)} 个引脚 · {pins}</small>'
+        tag = jump_to_pin(item["pin"], targets, f'<code>{e(key)}</code>', key)
+        yield (f'<li><div><strong>{tag} · {e(FIELD_LABELS.get(field, field))}</strong>'
+               f'{detail}</div><div class="delta"><span>{intent_value(field, item["from"])}</span>'
+               f'<span>→</span><strong>{intent_value(field, item["to"])}</strong></div></li>')
+    yield '</ul></section>'
+
+
+def intent_tables(intent, targets):
     """Keep the planned target distinct from what actually changed."""
     for group, title, destination in INTENT_GROUPS:
         items = intent[group]
@@ -138,7 +185,8 @@ def intent_tables(intent):
                f'<th scope="col">原值</th><th scope="col">{destination}</th></tr></thead><tbody>')
         for item in items:
             field = item["field"]
-            yield (f'<tr><th scope="row"><code>{e(item["pin"])}</code>'
+            tag = jump_to_pin(item["pin"], targets, f'<code>{e(item["pin"])}</code>', item["pin"])
+            yield (f'<tr><th scope="row">{tag}'
                    f'<small>{e(FIELD_LABELS.get(field, field))}</small></th>'
                    f'<td>{intent_value(field, item["from"])}</td>'
                    f'<td>{intent_value(field, item["to"])}</td></tr>')
@@ -148,6 +196,16 @@ def intent_tables(intent):
 def html_report(old, new, findings, strict_names=False, intent=None):
     css = Path(__file__).with_name("report.css").read_text(encoding="utf8")
     focus = {key for f in findings for key in f.pins}
+    # Never interpolate a designator into an HTML id or URL. Prefer the
+    # detailed before/after evidence, with the complete pin list as fallback.
+    ordered_keys = sorted(old.pins.keys() | new.pins.keys())
+    targets = {}
+    for i, item in enumerate(findings):
+        for j, key in enumerate(item.pins):
+            targets.setdefault(key, f"change-{i}-{j}")
+    for idx, key in enumerate(ordered_keys):
+        targets.setdefault(key, f"pin-{idx}")
+    summary = []
     if intent is None:
         n = sum(f.blocking for f in findings)
         heading = "连接复核结果"
@@ -155,6 +213,9 @@ def html_report(old, new, findings, strict_names=False, intent=None):
         legend = "彩色点标出复核项与提示涉及的引脚"
     else:
         n = len(intent["missing"]) + len(intent["unexpected"])
+        groups = unexpected_groups(intent["unexpected"], old, new)
+        if len(groups) < len(intent["unexpected"]):
+            summary = groups
         scope_id = "基准 " + e(intent["baseline"][:12]) if intent.get("baseline") else "仅核验逐项原值"
         heading = f"改动清单核对 · {scope_id}"
         counts = []
@@ -167,12 +228,14 @@ def html_report(old, new, findings, strict_names=False, intent=None):
         legend = "彩色点标出清单和实际变化涉及的引脚"
     status = "review" if n else "pass"
     label = f"{n} 项待复核" if n else "核对通过"
+    if summary:
+        label = f'{n} 条记录 · {len(intent["missing"]) + len(summary)} 项待复核'
     doc = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width,initial-scale=1">',
            '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; '
            'style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">',
            f'<title>{e(new.circuit.name)} · PinProof 原理图改版复核</title><style>{css}</style></head>',
-           f'<body class="{status}"><main>',
+           f'<body class="{status}"><main id="start">',
            '<header><b><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">'
            '<rect width="30" height="30" rx="8" fill="#11374e"/>'
            '<path d="M7 9h10l6 6v6H12l-5-5z" fill="none" stroke="#71eadb" stroke-width="2"/>'
@@ -187,7 +250,9 @@ def html_report(old, new, findings, strict_names=False, intent=None):
         doc.append(f'<div><dt>{name}</dt><dd>{a}<span>→</span>{b}</dd></div>')
     doc.append('</dl></section>')
     if intent is not None:
-        doc.extend(intent_tables(intent))
+        if summary:
+            doc.extend(unexpected_summary(summary, len(intent["unexpected"]), old, targets))
+        doc.extend(intent_tables(intent, targets))
     doc.append('<div class="section-title"><h2>导线与引脚</h2>'
                f'<span>{legend}</span></div><section class="maps">')
     for image, side, caption in [(old, "before", "基准"), (new, "after", "改版")]:
@@ -206,7 +271,7 @@ def html_report(old, new, findings, strict_names=False, intent=None):
         doc.append('<div class="section-title"><h2>变更明细</h2>'
                    f'<span>{"严格核对网名" if strict_names else "普通改名仅提示"}</span></div>')
         if not findings:
-            doc.append('<p class="clear">引脚分组、网名及已读取的料号和脚名一致。</p>')
+            doc.append('<p class="clear">引脚分组、网名与已读取的器件属性一致。</p>')
     elif findings:
         doc.append('<div class="section-title"><h2>连接与器件变化</h2></div>')
     left, right = old.by_pin(), new.by_pin()
@@ -217,21 +282,24 @@ def html_report(old, new, findings, strict_names=False, intent=None):
                    f'<span>{e(finding.message)}</span></summary><div class="table-wrap">'
                    '<table><thead><tr><th>引脚</th><th>基准 · 同网引脚</th>'
                    '<th>改版 · 同网引脚</th></tr></thead><tbody>')
-        for key in finding.pins:
+        for j, key in enumerate(finding.pins):
             base = new.pins.get(key) or old.pins[key]
             role = base.role if base.role != base.number else ""
-            doc.append(f'<tr><th scope="row">{e(key)} <i>{e(role)}</i></th>'
+            doc.append(f'<tr id="change-{i}-{j}" tabindex="-1"><th scope="row">{e(key)} <i>{e(role)}</i>'
+                       '<a class="return" href="#start">↑ 回到摘要</a></th>'
                        f'{evidence(old, left, key)}{evidence(new, right, key)}</tr>')
         doc.append('</tbody></table></div></details>')
     doc.append('<details class="all"><summary><strong>逐脚记录</strong>'
                '<span>位号、引脚、网名与改版位置</span></summary><div class="table-wrap">'
                '<table><thead><tr><th>引脚</th><th>基准网络</th><th>改版网络</th>'
                '<th>改版图页与坐标</th></tr></thead><tbody>')
-    for key in sorted(left.keys() | right.keys()):
+    for idx, key in enumerate(ordered_keys):
         pt = new.pins[key].at if key in right else None
         pos = f"{pt.sheet} ({pt.x}, {pt.y})" if pt else "—"
         marker = ' class="affected"' if key in focus else ""
-        doc.append(f'<tr{marker}><th scope="row">{e(key)}</th><td>{e(net_name(left.get(key)))}</td>'
+        anchor = (f' id="pin-{idx}" tabindex="-1"' if key in focus else "")
+        backlink = '<a class="return" href="#start">↑ 回到摘要</a>' if anchor else ""
+        doc.append(f'<tr{marker}{anchor}><th scope="row">{e(key)}{backlink}</th><td>{e(net_name(left.get(key)))}</td>'
                    f'<td>{e(net_name(right.get(key)))}</td><td>{e(pos)}</td></tr>')
     scope = "仅核对连接变化" if intent is None else "核对结果仅反映实际改动与清单是否一致"
     doc.append('</tbody></table></div></details><footer><span>坐标沿用图页单位，每单位 10 mil。'

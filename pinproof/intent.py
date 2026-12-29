@@ -11,7 +11,7 @@ from .reader import decode, nonempty
 
 
 SCHEMA = "pinproof.intent/v1"
-FIELDS = ("net", "part", "value", "role")
+FIELDS = ("net", "part", "value", "role", "mpn")
 
 
 def _value(pin, net, field):
@@ -26,7 +26,10 @@ def baseline_id(nl: Netlist) -> str:
     """Stable across save history, file names, layout-only movement and input order."""
     # Include the exact pin identities and the partition, not just the name on
     # each pin. Two separate islands are allowed to have the same empty name.
-    pins = sorted((p.ref, p.number, p.role, p.part, p.value) for p in nl.pins.values())
+    # Preserve existing locks for sheets with no manufacturer part numbers.
+    # A recovered library value must invalidate a lock that did not cover it.
+    pins = sorted((p.ref, p.number, p.role, p.part, p.value) + ((p.mpn,) if p.mpn else ())
+                  for p in nl.pins.values())
     nets = sorted((n.name, sorted(n.pins)) for n in nl.nets)
     wire_format = json.dumps([SCHEMA, pins, nets], ensure_ascii=True, separators=(",", ":"))
     return sha256(wire_format.encode("ascii")).hexdigest()
@@ -45,7 +48,7 @@ def _read_plan(path, old, new, left):
         if not isinstance(lock, str) or not re.fullmatch("[0-9a-f]{64}", lock):
             raise FormatError("baseline 必须是 plan 产生的 64 位小写十六进制标识")
         if lock != baseline_id(old):
-            raise FormatError("清单与基准不一致，请核实图纸版本和原清单")
+            raise FormatError("清单与基准不一致，请先核对旧图。若旧版未单独记录厂商型号，请从旧图重新制订清单")
     if not isinstance(doc["changes"], list):
         raise FormatError("改动清单 changes 须为数组，空数组表示禁止变更")
 
@@ -59,7 +62,7 @@ def _read_plan(path, old, new, left):
         key = nonempty(item["pin"], row + " pin")
         field = nonempty(item["field"], row + " field")
         if field not in FIELDS:
-            raise FormatError(f"{row} field 仅支持 net、part、value、role")
+            raise FormatError(f"{row} field 仅支持 " + "、".join(FIELDS))
         if key not in old.pins:
             raise FormatError(f"{row} 基准中没有此引脚 {key}")
         if (key, field) in planned:

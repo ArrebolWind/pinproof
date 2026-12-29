@@ -50,9 +50,17 @@ def variant(inputs, source, name, edits):
     (target / SHEET).write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
+def sample_inputs(inputs):
+    """Fresh synthetic examples shared with the offline desktop demo."""
+    build(inputs)
+    variant(inputs, "rename", "typo", {"anode:NET": {"value": "LED_INN"}})
+    variant(inputs, "rename", "extra", {"R1:Value": {"value": "10k"}, "out-1": {"startY": 32}})
+    variant(inputs, "extra", "fixed", {"R1:Value": {"value": "1k"}, "out-1": {"startY": 20}})
+
+
 def prepare(out):
     inputs = out / "inputs"
-    build(inputs)
+    sample_inputs(inputs)
     result = subprocess.run(
         [sys.executable, "-B", "-m", "pinproof", "plan", inputs / "base/lamp.eprj3",
          "--rename", "LED_A", "LED_IN", "--json", out / PLAN, "--html", out / "plan.html"],
@@ -63,10 +71,6 @@ def prepare(out):
     expected = json.loads(Path(__file__).with_name(PLAN).read_text(encoding="utf-8"))
     if json.loads((out / PLAN).read_text(encoding="utf-8")) != expected:
         raise ValueError("由旧图生成的计划与独立保存的预期不一致")
-    variant(inputs, "rename", "typo", {"anode:NET": {"value": "LED_INN"}})
-    variant(inputs, "rename", "extra", {"R1:Value": {"value": "10k"}, "out-1": {"startY": 32}})
-    # The synthetic fixture is repaired here. PinProof only reads it.
-    variant(inputs, "extra", "fixed", {"R1:Value": {"value": "1k"}, "out-1": {"startY": 20}})
 
 
 def run_case(out, log, stem, title, before, after, code, wanted):

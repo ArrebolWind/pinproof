@@ -217,11 +217,65 @@ def _legacy_origin(comp):
     return result
 
 
+def _instance_fields(comp, explicit):
+    """A parented ATTR wins per key, including an explicitly empty string."""
+    inline = comp.get("attrs", {})
+    if not isinstance(inline, dict):
+        raise FormatError("器件 attrs 须为属性对象")
+    return {**inline, **explicit}
+
+
+def _properties(instance, devices, symbol):
+    """Resolve only the three BOM fields. Never inherit a designator or net.
+
+    See EasyEDA viewer collectAttrs (6afb7258, src/core/model.ts). A device
+    reference takes precedence over a symbol reference for library defaults.
+    Explicit instance values, including blank overrides, stay authoritative.
+    """
+    device = _text(instance, "Device")
+    library = devices.get(device, {}) if device else symbol
+    defaults = library.get("attributes", {})
+    if not isinstance(defaults, dict):
+        raise FormatError("库文档 META.attributes 应为属性对象")
+
+    def effective(name):
+        if name in instance:
+            return _text(instance, name)
+        raw = defaults.get(name)
+        if raw in (None, "", [], {}, "[]", "{}"):
+            return ""
+        return _text(defaults, name)
+
+    # A supplier catalogue number and a manufacturer's ordering code are
+    # different identifiers. Neither can stand in for the other in verification.
+    return effective("Supplier Part"), effective("Manufacturer Part"), effective("Value")
+
+
+def _pins_by_part(symbol):
+    """Validate the whole symbol before selecting a placed unit.
+
+    A valid spare unit can be unplaced. An unowned or dangling pin cannot
+    be discarded merely because other pins in the same symbol are usable.
+    """
+    parts = symbol.groups["PART"]
+    by_part = {uid: [] for uid in parts}
+    for pid, pad in symbol.groups["PIN"].items():
+        if "partId" not in pad and len(parts) == 1:
+            part = next(iter(parts))
+        else:
+            part = nonempty(pad.get("partId"), f"引脚 {pid} 的归属部件 partId")
+        if part not in by_part:
+            raise FormatError(f"引脚 {pid} 指向不存在的部件 {part}")
+        by_part[part].append((pid, pad))
+    return by_part
+
+
 def components(sheet, page, symbols, *, local_ports=True, devices=None):
     pins, flags = [], []
+    pad_index = {}
     endpoints = None
     for eid, comp in page.groups["COMPONENT"].items():
-        attrs = page.attrs[eid]
+        attrs = _instance_fields(comp, page.attrs[eid])
         sym_id = _symbol_id(attrs, devices or {})
         if sym_id not in symbols:
             raise FormatError("图页中找不到器件引用的内嵌符号")
@@ -247,14 +301,16 @@ def components(sheet, page, symbols, *, local_ports=True, devices=None):
         partid = nonempty(comp.get("partId"), "器件 partId")
         if partid not in symbol.groups["PART"]:
             raise FormatError("器件引用的 PART 在符号中不存在")
-        pads = [(pid, pad) for pid, pad in symbol.groups["PIN"].items()
-                if pad.get("partId") == partid or
-                (not pad.get("partId") and len(symbol.groups["PART"]) == 1)]
+        if sym_id not in pad_index:
+            pad_index[sym_id] = _pins_by_part(symbol)
+        pads = pad_index[sym_id][partid]
         if not pads or (category == 18 and len(pads) != 1):
             raise FormatError("符号无可用引脚，或电源标志引脚数不明确")
         placed = _legacy_origin(comp) if category == 2 else comp
         start = len(pins)
         direction = comp.get("yAxisDirection", "down")
+        if category == 2:
+            part, maker, value = _properties(attrs, devices or {}, meta)
         for pid, pad in pads:
             if direction != pad.get("yAxisDirection", "down"):
                 raise FormatError("符号引脚与元件的纵轴方向不一致")
@@ -271,11 +327,7 @@ def components(sheet, page, symbols, *, local_ports=True, devices=None):
             pad_attrs = symbol.attrs[pid]
             number = nonempty(pad_attrs.get("Pin Number"), f"{ref} 脚号")
             role = _text(pad_attrs, "Pin Name")
-            supplier = _text(attrs, "Supplier Part")
-            manufacturer = _text(attrs, "Manufacturer Part")
-            part = supplier or manufacturer
-            value = _text(attrs, "Value")
-            pins.append(Pin(ref, number, role, part, pos, value))
+            pins.append(Pin(ref, number, role, part, pos, value, maker))
         if placed is not comp:
             if endpoints is None:
                 endpoints = {(line.get(end + "X"), line.get(end + "Y"))
@@ -343,7 +395,8 @@ def sheet_file(path: Path, *, local_ports=True):
         raise FormatError(f"{path.name}：{exc}") from exc
 
 
-def load_project(path, schematic=None):
+def load_project(path, schematic=None, *, seen_pages=None):
+    """Optional shared set lets the interactive picker reject reused physical pages."""
     path = Path(path)
     if path.suffix.lower() == ".esch2":
         if schematic:
@@ -378,6 +431,12 @@ def load_project(path, schematic=None):
             source = (root / "sch" / title / (name + ".esch2")).resolve()
             if not source.is_relative_to(root):
                 raise FormatError("图纸位于工程目录外")
+            if seen_pages is not None:
+                info = source.stat()
+                identity = (info.st_dev, info.st_ino) if info.st_ino else source
+                if identity in seen_pages:
+                    raise FormatError(f"重复引用同一图页 {source.name}，请分别保存两份完整工程。")
+                seen_pages.add(identity)
             actual, sheet = sheet_file(source, local_ports=local_ports)
             if actual != uid:
                 raise FormatError(f"{name} 的 uuid 与清单不符")
