@@ -6,11 +6,32 @@
 
 PinProof 让原理图作者先从旧图列出允许的改动，再让评审者把新图与清单逐脚核对。报告分开列出**已完成、漏改、计划外**三组结果，附原值、目标值或实际值，以及图页坐标和同网引脚。工具直接读取嘉立创 EDA 专业版的文件夹工程，全程离线，不改写图纸。
 
-**0.3.0rc2 为独立预览分支，未替换原交件。** [Windows 使用说明](docs/desktop.md) · [RC2 变更、旧清单迁移与公开样本复算](docs/revision-rc2.md) · [MIT 许可](LICENSE)
+**0.3.0rc3 为独立预览分支，未替换原交件。** [Windows 使用说明](docs/desktop.md) · [RC2 变更、旧清单迁移与公开样本复算](docs/revision-rc2.md) · [MIT 许可](LICENSE)
 
 **原交件 0.2.0**　[源码快照](https://github.com/ArrebolWind/pinproof/tree/230d552e82c1463766c9983e4d3034aa29897f69) · [87 秒演示](https://arrebolwind.github.io/pinproof/) · [离线 MP4](docs/intent-v020.mp4) · [验收表](docs/acceptance.md) · [页内核验记录](docs/public-checks.md)
 
 **原版在线示例 0.2.0**　[试填改动清单](https://arrebolwind.github.io/pinproof/case-plan.html) · [查看问题版](https://arrebolwind.github.io/pinproof/case-extra.html) · [对照修复版](https://arrebolwind.github.io/pinproof/case-fixed.html)
+
+## 逐页核对原理图和 PCB
+
+![D1.1 和 D1.2 在 PCB 侧交换，两组依然各三只脚](docs/pad-swap.svg)
+
+**橙线表示保存的网名不同。** D1.1 在原理图上属于 LED_IN，到了 PCB 却分给了 OUT。D1.2 正好相反。图中只画两组受影响的引脚，连线表示分配关系，不表示实际铜线。
+
+在「对照 PCB 焊盘」中选一份同时含原理图和 PCB 的文件夹工程。先试「试跑错接版」，看 D1 的两个焊盘接到哪里，再试「试跑同步版」。对有显式网名的引脚，既检查网名，也复核本页同组的其他成员。两边各两组、各三只脚，即使数量一样，成员互换也能被指出。
+
+```sh
+python examples/board_demo.py out/board-demo
+python -m pinproof board out/board-demo/swap/lamp.eprj3 --html out/pads.html --json out/pads.json
+```
+
+示例故意交换 D1.1 和 D1.2 的网络，命令返回 1。两份报告只能另存到工程目录外的新文件。查看[详细用法与 10 项样本检查](docs/board.md)。仅比对保存的网络分配，不检查铜线、跨页连接或电气功能。
+
+### 复现与反馈
+
+在源码根目录执行 `python -B -X utf8 -m unittest discover -s tests`。Windows x64、Python 3.13.2 下运行 126 项测试无跳过。无图形环境时部分桌面测试会跳过。四份合成输入的退出码和公开样本对照见[焊盘核对验收表](docs/board.md)。
+
+如结果与预期不符，欢迎在 Issues 留下版本、使用模式、合成样例名、预期结果和实际结果。请先用合成样例复现，去掉个人信息、私有工程和目录名。
 
 ## Windows 桌面试用版
 
@@ -18,7 +39,7 @@ PinProof 让原理图作者先从旧图列出允许的改动，再让评审者�
 
 问题版里，R1 两只脚共用一次改值，TP2.1 脱离 OUT 单列。桌面与 HTML 提示 **2 项待复核**，HTML 明细和 JSON 保留 **3 条计划外记录**。在 HTML 里点「意外改动」进入明细，点引脚旁的 ↘ 查看位置与连接，再点「↑ 回到摘要」。只有同位号、同字段、前后值都相同的元件值、供应商料号或厂商型号意外改动才会合并展示。
 
-**沿用旧清单时请先核对基准。** RC2 分开检查供应商料号和厂商型号，也读取内嵌库默认值。旧锁未单独覆盖厂商型号，不能证明当初的型号，RC2 可能拒绝旧清单。保留原清单，找回当时保存的原始旧图，人工复核属性和改动意图，再用 RC2 从旧图重做清单。不要删除或替换 `baseline` 来绕过核对。
+**沿用旧清单时请先核对基准。** RC2 分开检查供应商料号和厂商型号，也读取内嵌库默认值。旧锁未单独覆盖厂商型号，不能证明当初的型号，当前版本可能拒绝旧清单。保留原清单，找回当时保存的原始旧图，人工复核属性和改动意图，再用当前版本从旧图重做清单。不要删除或替换 `baseline` 来绕过核对。
 
 ## 先跑一个案例
 

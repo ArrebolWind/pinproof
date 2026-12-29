@@ -18,13 +18,10 @@ import sys
 sys.dont_write_bytecode = True
 
 
-class Rejected(ValueError):
-    pass
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-
-def require(condition, reason):
-    if not condition:
-        raise Rejected(reason)
+from pinproof.padnet import Rejected, fingerprint, inputs, reference, require
 
 
 def idle():
@@ -39,158 +36,10 @@ def idle():
                 "cannot select idle single-core execution")
 
 
-def unique(pairs):
-    result = dict(pairs)
-    require(len(pairs) == len(result), "duplicate JSON field")
-    return result
-
-
-def invalid(_):
-    raise Rejected("invalid numeric literal")
-
-
-def read_json(value):
-    return json.loads(value, object_pairs_hook=unique, parse_constant=invalid)
-
-
-def field(s):
-    require(isinstance(s, str) and s.strip() and s.isprintable(), "missing string field")
-    return s
-
-
-def filename(s):
-    require(field(s) not in (".", "..") and not any(c in s for c in "/\\:"), "unsafe filename")
-    return s
-
-
-def inside(root, path):
-    path = path.resolve(strict=True)
-    require(path.is_file() and path.is_relative_to(root), "invalid project file")
-    return path
-
-
-def fingerprint(paths):
-    result = hashlib.sha256()
-    for path in paths:
-        result.update(hashlib.sha256(path.read_bytes()).digest())
-    return result.hexdigest()
-
-
-def inputs(root):
-    manifests = list(root.glob("*.eprj3"))
-    require(len(manifests) == 1, "expected one manifest")
-    manifest = inside(root, manifests[0])
-    raw = manifest.read_bytes()
-    doc = read_json(raw.decode("utf-8-sig"))
-    profile = doc["profile"]
-    require(doc["format"] == "folder" and not doc.get("cbb_project")
-            and not profile.get("blockSymbols"), "expected a flat folder project")
-    require(len(profile["schematics"]) == len(profile["pcbs"]) == 1,
-            "expected one schematic and one board file")
-    (sid, sch), = profile["schematics"].items()
-    (bid, pcb), = profile["pcbs"].items()
-    require(sch["uuid"] == sid and pcb["uuid"] == bid
-            and field(sch["board"]) == pcb["board"] and pcb["board"] in profile["boards"],
-            "schematic and PCB pairing is ambiguous")
-    board = inside(root, root / "pcb" / (filename(pcb["title"]) + ".epcb2"))
-    folder = root / "sch" / filename(sch["name"])
-    pages = {}
-    for uid, sheet in sorted(profile["sheets"].items()):
-        require(sheet["schematic_uuid"] == sid and sheet["uuid"] == uid, "bad sheet reference")
-        path = inside(root, folder / (filename(sheet["title"]) + ".esch2"))
-        require(path not in pages, "duplicate sheet path")
-        pages[path] = uid
-    require(pages, "empty schematic")
-    require(raw == manifest.read_bytes(), "manifest changed")
-    return manifest, board, bid, pages
-
-
-def pcb_rows(path, board_id):
-    """Independent PCB stream decoder for unambiguous, unrevised fixtures."""
-    selected = {("FOOTPRINT", "PAD"), ("DEVICE", "META"), ("PCB", "COMPONENT"),
-                ("PCB", "ATTR"), ("PCB", "PAD_NET")}
-    docs, seen = set(), set()
-    doc = uid = None
-    with path.open(encoding="utf-8-sig") as source:
-        for line in source:
-            if not line.strip():
-                continue
-            left, right = line.strip().split("||", 1)
-            require(right.strip(), "truncated board record")
-            head = read_json(left)
-            kind = field(head["type"])
-            require(kind != "DELETE_DOC", "board contains document deletions")
-            value = right.removesuffix("|")
-            if kind in ("DOCHEAD", "DOCTYPE"):
-                header = read_json(value)
-                doc, uid = field(header["docType"]), field(header["uuid"])
-                require((doc, uid) not in docs, "repeated board document")
-                require(doc != "PCB" or uid == board_id, "unexpected board identity")
-                docs.add((doc, uid))
-                continue
-            require(doc is not None, "missing board document header")
-            if (doc, kind) not in selected:
-                continue
-            key = doc, uid, kind, field(head["id"])
-            require(key not in seen, "board contains revisions")
-            seen.add(key)
-            require(value not in ("", '""'), "board contains tombstones in reference data")
-            data = read_json(value)
-            require(isinstance(data, dict), "invalid board record")
-            yield (*key, data)
-    require(("PCB", board_id) in docs, "board document absent")
-
-
-def reference(path, board_id):
-    components, defaults = set(), {}
-    attrs, footprints = defaultdict(dict), defaultdict(dict)
-    mapping = {}
-    for doc, uid, kind, eid, body in pcb_rows(path, board_id):
-        if doc == "FOOTPRINT":
-            footprints[uid][eid] = body["num"]
-        elif doc == "DEVICE":
-            require(eid == "META", "unexpected device metadata")
-            defaults[uid] = body["attributes"].get("Footprint")
-        elif kind == "COMPONENT":
-            require(body.get("pinSwap", False) is False, "pin swapping not supported")
-            components.add(eid)
-        elif kind == "ATTR" and body["key"] in ("Designator", "Footprint", "Device"):
-            target = attrs[field(body["parentId"])]
-            require(body["key"] not in target, "duplicate board attribute")
-            target[body["key"]] = field(body["value"])
-        elif kind == "PAD_NET":
-            row = read_json(eid)
-            require(isinstance(row, list) and len(row) == 4 and row[0] == kind,
-                    "expected four-field PAD_NET")
-            key = tuple(field(x) for x in row[1:])
-            net = body["padNet"]
-            require(isinstance(net, str) and (not net or field(net)), "invalid net name")
-            require(key not in mapping, "duplicate physical pad")
-            mapping[key] = net
-    require(components and components == set(attrs), "board attribute coverage mismatch")
-    refs = {host: a["Designator"] for host, a in attrs.items()}
-    require(len(refs) == len(set(refs.values())), "reused board designator")
-    pins, physical = {}, len(mapping)
-    for host, a in attrs.items():
-        # Instance footprint overrides the default. Resolve missing attributes
-        # only from this file and verify every pad number and local pad ID.
-        fid = field(a.get("Footprint", defaults.get(a.get("Device"))))
-        require(footprints.get(fid), "unresolved board footprint")
-        for local, number in footprints[fid].items():
-            key = host, field(number), local
-            require(key in mapping, "missing or conflicting footprint pad")
-            net = mapping.pop(key)
-            pin = refs[host], number
-            require(pins.setdefault(pin, net) == net, "same logical pin on different nets")
-    require(not mapping, "unmatched PAD_NET rows")
-    return pins, len(components), physical
-
-
 def run(root):
     checkout = Path.cwd().resolve()
     require((checkout / "pinproof" / "reader.py").is_file() and not checkout.is_relative_to(root),
             "run from a trusted PinProof checkout separate from the sample")
-    sys.path.insert(0, str(checkout))
     from pinproof.reader import sheet_file
     from pinproof.model import Circuit
     from pinproof.connect import connect

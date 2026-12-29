@@ -59,7 +59,7 @@ python -I -S -B -X utf8 examples/verify_public_project.py "../T1-breath555/proje
 python -I -S -B -X utf8 examples/compare_board_groups.py "../T1-breath555/project"
 ```
 
-以上五次脚本复算均返回 0，读取前后输入摘要一致。可按输出的 `source_set_sha256` 核对样本。计算方法见[指纹与输入校验代码](../examples/verify_public_project.py)。
+以上五次脚本复算均返回 0，读取前后输入摘要一致。可按输出的 `source_set_sha256` 核对样本。计算方法见[当前分支的指纹与输入校验代码](../pinproof/padnet.py)。
 
 | 样本 | 输入集合 SHA-256 |
 | --- | --- |

@@ -10,7 +10,7 @@ from tkinter import filedialog, ttk
 
 from . import __version__
 from .desktop_core import (demo_files, make_report, name_choices, new_text,
-                           plan_page, review_files)
+                           plan_page, review_board, review_files)
 
 
 NAVY = "#10354b"
@@ -60,6 +60,8 @@ class App:
         self.result = self.page = None
         self.demo = False
         self.controls = []
+        self.board_mode = False
+        self.board_path = None
         self.names = tk.StringVar(root)
         self.strict = tk.BooleanVar(root)
         root.title("PinProof   ·   原理图改版复核")
@@ -82,10 +84,30 @@ class App:
         body.pack(fill="both", expand=True)
         section = tk.Frame(body, bg=PALE)
         section.pack(fill="x", pady=(0, 13))
-        label(section, "比较两个版本", 14, strong=True).pack(side="left")
+        self.compare_tab = action(section, "比较两个版本", lambda: self.mode(False), primary=True)
+        self.board_tab = action(section, "对照 PCB 焊盘", lambda: self.mode(True))
+        self.compare_tab.pack(side="left")
+        self.board_tab.pack(side="left", padx=8)
+        self.controls.extend((self.compare_tab, self.board_tab))
         label(section, "离线读取  ·  不改图纸", 10, MUTED).pack(side="right")
-        form = tk.Frame(body, bg=WHITE, padx=18, pady=12)
+        holder = tk.Frame(body, bg=WHITE)
+        holder.pack(fill="x")
+        form = self.compare_form = tk.Frame(holder, bg=WHITE, padx=18, pady=12)
         form.pack(fill="x")
+        self.board_form = tk.Frame(holder, bg=WHITE, padx=18, pady=22)
+        label(self.board_form, "选择一份同时包含原理图和 PCB 的工程", 12,
+              strong=True).pack(anchor="w")
+        line = tk.Frame(self.board_form, bg=WHITE)
+        line.pack(fill="x", pady=(18, 14))
+        self.board_field = tk.Entry(line, state="readonly", readonlybackground=PALE,
+                                    relief="flat", font=(FAMILY, 10), width=34, bd=9,
+                                    exportselection=False)
+        self.board_field.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.board_picker = action(line, "选择工程…", self.pick_board)
+        self.board_picker.pack(side="right")
+        self.controls.append(self.board_picker)
+        label(self.board_form, "按页核对网名与组内引脚。每个空网焊盘分别处理。", 10,
+              MUTED).pack(anchor="w")
         form.columnconfigure(1, weight=1)
         self.inputs, self.pickers = [], []
         for i, (title, hint) in enumerate([
@@ -168,7 +190,7 @@ class App:
             return
         a, b, plan = self.paths
         choose = bool(self.combo.grid_info()) and not self.names.get()
-        if not a or not b or self.invalid or choose:
+        if (not self.board_path if self.board_mode else not a or not b or self.invalid or choose):
             self.run.configure(state="disabled")
         if not a or choose or self.invalid:
             self.editor.configure(state="disabled")
@@ -177,19 +199,55 @@ class App:
             self.check.pack(side="left")
         else:
             self.check.pack_forget()
-        if not any(self.paths) and not self.result and not self.strict.get():
+        empty = not self.board_path if self.board_mode else not any(self.paths) and not self.strict.get()
+        if empty and not self.result and not self.page:
             self.reset.configure(state="disabled")
         if not self.result and not self.page:
             self.export.configure(state="disabled")
         self.export.configure(text="打开已保存的页面" if self.page else "保存并打开报告…")
-        self.hint.configure(text="请选择要核对的同名原理图。" if choose else
+        self.hint.configure(text="仅检查保存的网络分配，未检查跨页和实际铜线。" if self.board_mode else
+                            "请选择要核对的同名原理图。" if choose else
                             "按改动清单复核。漏改和计划外变化都需复核。" if plan else
                             "直接比较两个版本，或选择一份改动清单。")
+
+    def mode(self, board):
+        if self.busy or self.board_mode == board:
+            return
+        self.board_mode = board
+        for tab, form, active in ((self.board_tab, self.board_form, board),
+                                  (self.compare_tab, self.compare_form, not board)):
+            tab.configure(bg=TEAL if active else "#e7eff2", fg=WHITE if active else NAVY,
+                          highlightbackground=TEAL if active else "#e7eff2")
+            if not active:
+                form.pack_forget()
+        (self.board_form if board else self.compare_form).pack(fill="x")
+        self.example.configure(text="试跑错接版" if board else "试跑问题版")
+        self.fixed.configure(text="试跑同步版" if board else "试跑修复版")
+        self.run.configure(text="核对焊盘分配" if board else "开始复核")
+        self.reset_result()
+        (self.board_picker if board else self.pickers[0]).focus_set()
+
+    def pick_board(self):
+        name = filedialog.askopenfilename(parent=self.root,
+                                         title="选择含 PCB 的工程清单",
+                                         filetypes=[("工程清单", "*.eprj3")])
+        if name:
+            self.board_path = Path(name)
+            self.reset_result()
 
     def reset_result(self):
         self.result = self.page = None
         self.demo = False
-        if self.invalid:
+        if self.board_mode:
+            field = self.board_field
+            field.configure(state="normal", fg=NAVY if self.board_path else MUTED)
+            field.delete(0, "end")
+            field.insert(0, str(self.board_path) if self.board_path else "选择 .eprj3 工程清单")
+            field.configure(state="readonly")
+            field.xview_moveto(1 if self.board_path else 0)
+            self.display("等待核对", "点「核对焊盘分配」开始。" if self.board_path else
+                         "首次使用可先试跑右上角的两个合成示例。")
+        elif self.invalid:
             self.display("请检查所选文件", self.invalid, RUST)
         elif self.combo.grid_info() and not self.names.get():
             self.display("等待选择", "从原理图列表选定要核对的图纸。")
@@ -200,6 +258,10 @@ class App:
         self.refresh()
 
     def clear(self):
+        if self.board_mode:
+            self.board_path = None
+            self.reset_result()
+            return
         self.paths = [None, None, None]
         self.strict.set(False)
         self.refresh_inputs()
@@ -266,6 +328,12 @@ class App:
         self.root.after(50, poll)
 
     def start(self):
+        if self.board_mode:
+            source = self.board_path
+            if source and not self.busy:
+                self.demo = False
+                self.work(lambda: review_board(source), self.show, "正在逐页核对焊盘分配")
+            return
         a, b, plan = self.paths
         if not a or not b or self.invalid or self.busy or self.run.cget("state") == "disabled":
             return
@@ -279,6 +347,11 @@ class App:
 
         def run_demo():
             with tempfile.TemporaryDirectory(prefix="pinproof-demo-") as folder:
+                if self.board_mode:
+                    from examples.board_demo import build
+                    inputs = Path(folder) / "inputs"
+                    build(inputs)
+                    return review_board(inputs / ("synced" if fixed else "swap") / "lamp.eprj3")
                 return review_files(*demo_files(Path(folder), fixed))
 
         self.demo = True
@@ -294,7 +367,7 @@ class App:
         if not target:
             return None
         directory = Path(target).resolve()
-        for path in self.paths[:2]:
+        for path in (*self.paths[:2], self.board_path):
             if not path:
                 continue
             parent = path.resolve().parent

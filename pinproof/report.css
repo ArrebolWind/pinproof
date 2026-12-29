@@ -84,6 +84,29 @@ tr[id]{scroll-margin-top:26vh}
 tr:target{outline:2px solid #137b7b;outline-offset:-2px}
 tr:target td,tr:target th{background:#e3f7f4}
 tr:target .return{display:block}
+.board main{max-width:1040px}
+.board .links{display:block;width:min(100%,805px);margin:0 auto}
+.board .links text{fill:#123a51;font:600 15px/1 Consolas,monospace}
+.board .links text.caption{fill:#526a7a;font:500 14px/1 system-ui,"Microsoft YaHei",sans-serif}
+.board .links text.alert{fill:#983112}
+.board .links path{fill:none;stroke:#87aaa7;stroke-width:2.5}
+.board .links path.delta-line{stroke:#ce5d36;stroke-width:3.25}
+.board .prompt{padding:13px 20px;font-size:14px;color:var(--gray);border-top:1px solid #edf1f4}
+.board .changed td:nth-child(3),.board .changed th,.board .changed th small{color:var(--rust);font-weight:650}
+.board .changed{background:#fff8f2}
+.board .context{color:var(--gray)}
+.board small{display:block;font:400 12px/1.5 system-ui,sans-serif}
+.board table i{margin:0;font:inherit}
+.board td,.board tbody th{white-space:pre-wrap;unicode-bidi:isolate}
+.board .coverage{margin:13px 0;background:#e4ebf0;padding:17px 20px;border-radius:12px}
+.board .coverage h2{font-size:16px}
+.board .coverage p{margin-top:5px;color:var(--gray);font-size:14px}
+@media screen and (max-width:700px){
+.board .links{display:none}.board .prompt{padding:10px 14px;font-size:13px}
+.board .coverage{padding:13px}.board header{gap:9px}
+.board header b{font-size:19px;letter-spacing:-.5px}.board header span{font-size:13px;padding-left:10px}
+.board .coverage p{font-size:13px}
+}
 @media(prefers-reduced-motion:reduce){.pinlink span{transition:none}}
 @media screen and (max-width:770px){
 main{padding:0 14px 20px}.overview{padding:18px;gap:18px}header{padding:20px 0}

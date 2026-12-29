@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 708 295" width="708" height="295" aria-labelledby="title desc">
+<title id="title">D1.1 和 D1.2 的网络分配相反</title>
+<desc id="desc">左列原理图，右列 PCB。两边均为三脚一组，橙色两行在板侧交叉。</desc>
+<rect width="708" height="295" rx="14" fill="#f7fafb"/>
+<style>
+text {fill:#123a51;font:600 15px Consolas,monospace}
+text.caption {fill:#526a7a;font:500 14px system-ui,"Microsoft YaHei",sans-serif}
+text.alert {fill:#983112}
+path {fill:none;stroke:#87aaa7;stroke-width:2.5}
+path.delta-line {stroke:#ce5d36;stroke-width:3.25}
+</style>
+<text x="110" y="24" text-anchor="middle" class="caption">原理图</text>
+<text x="354" y="24" text-anchor="middle" class="caption">关联引脚</text>
+<text x="598" y="24" text-anchor="middle" class="caption">PCB 分配</text>
+<path d="M166 99C224 99 229 59 280 59 M428 59C480 59 483 99 542 99"/>
+<path d="M166 99C224 99 229 99 280 99 M428 99C480 99 483 99 542 99"/>
+<path d="M166 219C224 219 229 179 280 179 M428 179C480 179 483 219 542 219"/>
+<path d="M166 219C224 219 229 219 280 219 M428 219C480 219 483 219 542 219"/>
+<path d="M166 99C224 99 229 139 280 139 M428 139C480 139 483 219 542 219" class="delta-line"/>
+<path d="M166 219C224 219 229 259 280 259 M428 259C480 259 483 99 542 99" class="delta-line"/>
+<circle cx="166" cy="99" r="5" fill="#16495d"/>
+<text x="153" y="104" text-anchor="end" class="tag">LED_IN</text>
+<circle cx="166" cy="219" r="5" fill="#16495d"/>
+<text x="153" y="224" text-anchor="end" class="tag">OUT</text>
+<circle cx="542" cy="99" r="5" fill="#16495d"/>
+<text x="555" y="104" text-anchor="start" class="tag">LED_IN</text>
+<circle cx="542" cy="219" r="5" fill="#16495d"/>
+<text x="555" y="224" text-anchor="start" class="tag">OUT</text>
+<rect x="280" y="44" width="148" height="30" rx="7" fill="#e1edee"/>
+<text x="354" y="64" text-anchor="middle" class="tag">R1.2</text>
+<rect x="280" y="84" width="148" height="30" rx="7" fill="#e1edee"/>
+<text x="354" y="104" text-anchor="middle" class="tag">TP1.1</text>
+<rect x="280" y="124" width="148" height="30" rx="7" fill="#ffe6d9"/>
+<text x="354" y="144" text-anchor="middle" class="alert">D1.1</text>
+<rect x="280" y="164" width="148" height="30" rx="7" fill="#e1edee"/>
+<text x="354" y="184" text-anchor="middle" class="tag">J2.1</text>
+<rect x="280" y="204" width="148" height="30" rx="7" fill="#e1edee"/>
+<text x="354" y="224" text-anchor="middle" class="tag">TP2.1</text>
+<rect x="280" y="244" width="148" height="30" rx="7" fill="#ffe6d9"/>
+<text x="354" y="264" text-anchor="middle" class="alert">D1.2</text>
+</svg>

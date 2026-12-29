@@ -55,6 +55,42 @@ class DesktopControls(unittest.TestCase):
         self.assertEqual(self.app.root.state(), "withdrawn")
         return self.app.result
 
+    def test_board_tab_keeps_compare_paths_and_invalidates_reports(self):
+        from examples.board_demo import build
+        temp = self.folder / "pcb-demo"
+        build(temp)
+        a = self.app
+        self.addCleanup(a.mode, False)
+        self.choose(0, self.old)
+        self.choose(1, self.new)
+        self.choose(2, self.plan)
+        self.review()
+        a.board_tab.invoke()
+        self.assertTrue(a.board_mode)
+        self.assertIsNone(a.result)
+        self.assertEqual(a.run.cget("state"), "disabled")
+        self.file.return_value = str(temp / "stale/lamp.eprj3")
+        a.board_picker.invoke()
+        result = self.review()
+        self.assertEqual(result.data["issues"][0]["kind"], "name")
+        self.destination.return_value = str(temp / "stale")
+        a.export.invoke()
+        self.open.assert_not_called()
+        self.destination.return_value = str(self.folder)
+        a.export.invoke()
+        self.assertEqual(a.page.read_text("utf-8"), result.html)
+        a.compare_tab.invoke()
+        self.assertEqual(a.paths, [self.old, self.new, self.plan])
+        self.assertFalse(a.board_mode)
+        self.assertIsNone(a.page)
+        self.assertIsNone(a.result)
+        a.board_tab.invoke()
+        self.assertEqual(a.board_path.name, "lamp.eprj3")
+        a.reset.invoke()
+        self.assertIsNone(a.board_path)
+        a.compare_tab.invoke()
+        self.assertIn("TP2.1", self.review().html)
+
     def test_select_review_cancel_export_reopen_and_repair(self):
         a = self.app
         self.choose(0, self.old)

@@ -37,6 +37,10 @@ def arguments(args):
             command.add_argument("--html", type=Path, help="另存离线报告 (.html)")
         command.add_argument("--schematic", help="多原理图工程中指定一份原理图的名称")
         command.add_argument("--json", type=Path, help="另存结构化结果 (.json)")
+    board = commands.add_parser("board", help="逐页核对原理图与 PCB 焊盘网络分配")
+    board.add_argument("source", type=Path, help="同一文件夹工程的 .eprj3 清单")
+    board.add_argument("--json", type=Path, help="另存结构化结果 (.json)")
+    board.add_argument("--html", type=Path, help="另存离线报告 (.html)")
     return parser.parse_args(args)
 
 
@@ -80,9 +84,41 @@ def intent_summary(intent):
            f"漏改 {len(intent['missing'])} 项 · 计划外 {len(intent['unexpected'])} 项 · 退出码 {status}")
 
 
+def run_board(args):
+    from .board import check_board, KINDS, title, overview
+
+    root = args.source.resolve().parent
+    if any(p and p.resolve().is_relative_to(root) for p in (args.html, args.json)):
+        raise FormatError("请把对照报告保存在工程目录之外")
+    data = check_board(args.source)
+    outputs = []
+    if args.json:
+        outputs.append((args.json, ".json", json.dumps(data, ensure_ascii=False, indent=2) + "\n"))
+    if args.html:
+        from .board_view import board_html
+        outputs.append((args.html, ".html", board_html(data)))
+    write_new(outputs)
+    status = int(data["status"] == "review")
+    print(overview(data))
+    for item in data["issues"][:12]:
+        print(f'[{item["page"]} · {KINDS[item["kind"]]}]  {len(item["pins"])} 只脚')
+        first = sorted(item["pins"], key=lambda r: r["schematic"] == r["pcb"])
+        for row in first[:4]:
+            print(f'  {row["ref"]}.{row["number"]}  原理图 {row["schematic"] or "未命名"}'
+                  f'  PCB {row["pcb"] or "未分配"}  ({row["x"]}, {row["y"]})')
+        if len(first) > 4:
+            print(f"  另有 {len(first)-4} 只脚，详见 --html 或 --json 报告")
+    if len(data["issues"]) > 12:
+        print("仅显示前 12 组，完整列表请用 --html 或 --json 输出")
+    print(f'{title(data)} · 未核跨页关系及铜连接 · 退出码 {status}')
+    return status
+
+
 def main(argv=None):
     args = arguments(argv)
     try:
+        if args.action == "board":
+            return run_board(args)
         old = connect(load_project(args.source, args.schematic))
         outputs, lines = [], []
         if args.action == "inspect":

@@ -112,6 +112,20 @@ def review_files(source, candidate, plan=None, schematic=None, strict_names=Fals
     return Result(data, html, title, detail)
 
 
+def review_board(source):
+    from .board import check_board, KINDS, overview, title
+    from .board_view import board_html
+
+    data = check_board(source)
+    lines = [overview(data)]
+    if data["issues"]:
+        item = data["issues"][0]
+        lines.append(f'{item["page"]} · {KINDS[item["kind"]]} · 涉及 {len(item["pins"])} 只脚')
+    else:
+        lines.append("仅核页内网络分配，未检查跨页连接和实际铜线。")
+    return Result(data, board_html(data), title(data), "\n".join(lines))
+
+
 def compare_files(source, candidate, plan=None, schematic=None, strict_names=False):
     result = review_files(source, candidate, plan, schematic, strict_names)
     return result.data, result.html

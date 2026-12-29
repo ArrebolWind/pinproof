@@ -51,6 +51,15 @@ def smoke():
                 button.invoke()
                 wait_ready(app)
                 require(app.demo and app.result and app.result.data["status"] == expected)
+            app.board_tab.invoke()
+            require(app.board_mode and app.run.cget("state") == "disabled")
+            for button, expected in ((app.example, "review"), (app.fixed, "pass")):
+                button.invoke()
+                wait_ready(app)
+                require(app.demo and app.result and app.result.data["status"] == expected)
+                require(app.result.data["scope"] == "page-local" and "核对条件" in app.result.html)
+            app.compare_tab.invoke()
+            require(not app.board_mode and not app.result)
             require(root.state() == "withdrawn")
     finally:
         app.close()
