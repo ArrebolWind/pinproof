@@ -94,6 +94,8 @@ h1 { font-size: clamp(29px,2.55vw,38px); font-weight: 680; letter-spacing: .01em
 .chapter svg { width: 16px; height: 16px; color: var(--accent); justify-self: end }
 .chapter[aria-current="true"] { --accent: var(--mint); color: var(--mint) }
 .about { grid-area: about; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 20px; color: var(--dim); font-size: 13px }
+.live-run { display: inline-flex; align-items: center; gap: 7px; color: var(--mint); font-size: 14px; font-weight: 600; min-height: 38px; white-space: nowrap; text-decoration: underline; text-underline-offset: 4px }
+.live-run:hover { color: white }
 .topic { color: #a1d7c9; white-space: nowrap }
 .error { color: #ffd2bb; margin-top: 10px; font-size: 14px }
 .error a { text-decoration: underline; text-underline-offset: 3px }
@@ -242,7 +244,8 @@ button:active { transform: scale(.985) }
       <button class="chapter" type="button" aria-controls="film" data-second="64"><time datetime="PT1M4S">01:04</time>核验 H610 主板<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
     </nav>
     <div class="about" id="about" role="group" aria-label="视频简介">
-      <p>灯板为合成样例，视频展示真实命令回放和页面截图。工具离线运行，H610 只核验页内连接。Codex 辅助开发和制片。</p>
+      <a class="live-run" href="./terminal-v020.mp4" aria-label="播放 40 秒连续终端实录，含脚本输入和三次退出码">播放 40 秒连续终端实录</a>
+      <p>主片展示命令回放和截图，实录用脚本输入命令。灯板为合成样例，H610 仅核验页内连接。Codex 辅助开发和制片。</p>
       <span class="topic">#嘉立创EDA AI生态热身赛</span>
     </div>
   </section>

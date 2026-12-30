@@ -6,11 +6,11 @@
 
 PinProof 让原理图作者先从旧图列出允许的改动，再让评审者把新图与清单逐脚核对。报告分开列出**已完成、漏改、计划外**三组结果，附原值、目标值或实际值，以及图页坐标和同网引脚。工具直接读取嘉立创 EDA 专业版的文件夹工程，全程离线，不改写图纸。
 
-[观看 87 秒演示](https://arrebolwind.github.io/pinproof/) · [离线 MP4](docs/intent-v020.mp4) · [目标验收表](docs/acceptance.md) · [公开工程核验](docs/public-checks.md) · [MIT 许可](LICENSE)
+[观看 87 秒演示](https://arrebolwind.github.io/pinproof/) · [40 秒连续终端实录](https://arrebolwind.github.io/pinproof/terminal-v020.mp4) · [离线 MP4](docs/intent-v020.mp4) · [目标验收表](docs/acceptance.md) · [公开工程核验](docs/public-checks.md) · [MIT 许可](LICENSE)
 
 [试填改动清单](https://arrebolwind.github.io/pinproof/case-plan.html) · [查看问题版](https://arrebolwind.github.io/pinproof/case-extra.html) · [对照修复版](https://arrebolwind.github.io/pinproof/case-fixed.html)
 
-## 先跑一个案例
+## 用一条命令复现六个案例
 
 安装 Python 3.10 或更高版本，下载或克隆仓库，在项目根目录执行。只用 Python 标准库，无需安装 EDA 客户端或配置模型密钥。
 
@@ -30,6 +30,28 @@ python examples/intent_replay.py
 | 06 · 基准已经换版，清单过期 | — | — | — | 2 |
 
 [演示脚本](examples/intent_replay.py)用合成连接记录生成输入和修复版本。它先从旧图生成清单，与[预期清单](examples/intent-rename.json)比对，再运行六次核验。全部符合预期时，脚本本身返回 0。输出目录含 `plan.html`、前五例的 HTML 和 JSON 报告、`06-stale.txt`、`session.txt` 和 `summary.json`。再次运行请指定新目录，例如 `python examples/intent_replay.py --out out/second`。
+
+### 单独复核三个结果
+
+先按上方命令生成六组输入。下面三条命令分别运行，沿用同一份清单。它们只读取已生成的样例，不会覆盖报告。[连续终端实录](docs/terminal-v020.mp4)记录了这三次操作。
+
+**04 · 发现计划外改动**　预期退出码 1。网名更改已完成，R1 的两只脚和 TP2.1 共三项仍需复核。
+
+```sh
+python -m pinproof compare out/intent/inputs/base/lamp.eprj3 out/intent/inputs/extra/lamp.eprj3 --intent out/intent/intent-rename.json
+```
+
+**05 · 复核修复版**　预期退出码 0。已完成 3 项，漏改、计划外各 0 项。
+
+```sh
+python -m pinproof compare out/intent/inputs/base/lamp.eprj3 out/intent/inputs/fixed/lamp.eprj3 --intent out/intent/intent-rename.json
+```
+
+**06 · 检出过期清单**　预期退出码 2。换用已修复的图纸作为基准，原清单失效，工具停止判定。请先确认旧图与清单的版本，再决定是否重建清单。
+
+```sh
+python -m pinproof compare out/intent/inputs/fixed/lamp.eprj3 out/intent/inputs/rename/lamp.eprj3 --intent out/intent/intent-rename.json
+```
 
 ## 从旧图制作清单
 
